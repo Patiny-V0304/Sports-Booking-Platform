@@ -11,6 +11,7 @@ import java.util.UUID;
 public interface FacilityRepository extends JpaRepository<Facility, UUID> {
 
     List<Facility> findByStatus(String status);
+    List<Facility> findByManagerId(UUID managerId);
 
     /**
      * Tìm cụm sân ACTIVE trong bán kính (km) bằng công thức mặt cầu Haversine (6371 km = bán kính Trái Đất)
@@ -18,11 +19,11 @@ public interface FacilityRepository extends JpaRepository<Facility, UUID> {
     @Query(value = """
             SELECT * FROM facilities f
             WHERE f.status = 'ACTIVE'
-            AND (6371 * acos(
+            AND (6371 * acos(LEAST(1.0, GREATEST(-1.0,
                 cos(radians(:lat)) * cos(radians(CAST(f.latitude AS DOUBLE PRECISION))) *
                 cos(radians(CAST(f.longitude AS DOUBLE PRECISION)) - radians(:lng)) +
                 sin(radians(:lat)) * sin(radians(CAST(f.latitude AS DOUBLE PRECISION)))
-            )) <= :radiusKm
+            )))) <= :radiusKm
             """, nativeQuery = true)
     List<Facility> findNearbyActiveFacilities(
             @Param("lat") double lat,

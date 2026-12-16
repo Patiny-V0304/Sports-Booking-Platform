@@ -27,8 +27,9 @@ public class SlotLockService {
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
     }
 
-    public void unlockSlot(UUID slotId) {
-        String key = LOCK_PREFIX + slotId;
-        redisTemplate.delete(key);
+    public void unlockSlot(UUID slotId, UUID reservationId) {
+        var script = new org.springframework.data.redis.core.script.DefaultRedisScript<Long>(
+                "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", Long.class);
+        redisTemplate.execute(script, java.util.List.of(LOCK_PREFIX + slotId), reservationId.toString());
     }
 }

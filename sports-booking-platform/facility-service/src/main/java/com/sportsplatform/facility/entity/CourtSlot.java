@@ -43,4 +43,7 @@ public class CourtSlot {
 
     @Column(name = "current_booking_id")
     private UUID currentBookingId;
+
+    private UUID reservationId;
+    private java.time.LocalDateTime lockExpiresAt;
 }

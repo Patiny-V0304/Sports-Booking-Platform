@@ -24,6 +24,24 @@ public class FacilityController {
 
     private final FacilityService facilityService;
 
+    @GetMapping("/admin/facilities")
+    public ApiResponse<List<Facility>> facilitiesForApproval(@RequestParam(defaultValue = "PENDING_APPROVAL") String status) {
+        return ApiResponse.success("Danh sách cụm sân", facilityService.findByApprovalStatus(status));
+    }
+
+    @GetMapping("/facilities/mine")
+    public ResponseEntity<ApiResponse<List<Facility>>> myFacilities(@RequestHeader("X-User-Id") UUID managerId) {
+        return ResponseEntity.ok(ApiResponse.success("Cụm sân của bạn", facilityService.findManagedFacilities(managerId)));
+    }
+
+    @GetMapping("/facilities/{id}")
+    public ResponseEntity<ApiResponse<FacilityView>> facility(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Thông tin cụm sân", FacilityView.of(facilityService.getActiveFacility(id))));
+    }
+
+    @GetMapping("/internal/facilities/{id}")
+    public Facility internalFacility(@PathVariable UUID id) { return facilityService.getFacility(id); }
+
     // 1. Chủ sân gửi hồ sơ đăng ký đối tác sân
     @PostMapping("/facilities/register")
     public ResponseEntity<ApiResponse<Facility>> registerFacility(
@@ -45,13 +63,13 @@ public class FacilityController {
 
     // 3. Tìm cụm sân xung quanh theo GPS (Public cho cả Guest và Player)
     @GetMapping("/facilities/nearby")
-    public ResponseEntity<ApiResponse<List<Facility>>> getNearbyFacilities(
+    public ResponseEntity<ApiResponse<List<FacilityView>>> getNearbyFacilities(
             @RequestParam(defaultValue = "10.8018") double lat,
             @RequestParam(defaultValue = "106.7144") double lng,
             @RequestParam(defaultValue = "10.0") double radiusKm) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Danh sách cụm sân trong bán kính " + radiusKm + " km",
-                facilityService.findNearbyFacilities(lat, lng, radiusKm)));
+                facilityService.findNearbyFacilities(lat, lng, radiusKm).stream().map(FacilityView::of).toList()));
     }
 
     // 4. Chủ sân thêm sân con và cấu hình khung giờ + giá tiền
@@ -76,11 +94,15 @@ public class FacilityController {
     }
 
     // 6. [INTERNAL API] Booking Service gọi sang để khóa tạm Slot trên Redis (TTL 5 phút)
+    @GetMapping("/internal/slots/{slotId}")
+    public SlotLockResponse slotInfo(@PathVariable UUID slotId) { return facilityService.getSlotForRequest(slotId); }
+
     @PostMapping("/internal/slots/{slotId}/lock")
     public ResponseEntity<SlotLockResponse> lockSlot(
             @PathVariable UUID slotId,
-            @RequestParam UUID userId) {
-        return ResponseEntity.ok(facilityService.lockSlotForBooking(slotId, userId));
+            @RequestParam UUID userId,
+            @RequestParam UUID reservationId) {
+        return ResponseEntity.ok(facilityService.lockSlotForBooking(slotId, userId, reservationId));
     }
 
     // 7. [INTERNAL API] Booking Service gọi sang để cập nhật trạng thái BOOKED / AVAILABLE
@@ -88,8 +110,9 @@ public class FacilityController {
     public ResponseEntity<Void> updateSlotStatus(
             @PathVariable UUID slotId,
             @RequestParam String status,
-            @RequestParam(required = false) UUID bookingId) {
-        facilityService.updateSlotStatus(slotId, status, bookingId);
+            @RequestParam(required = false) UUID bookingId,
+            @RequestParam UUID reservationId) {
+        facilityService.updateSlotStatus(slotId, status, bookingId, reservationId);
         return ResponseEntity.ok().build();
     }
 

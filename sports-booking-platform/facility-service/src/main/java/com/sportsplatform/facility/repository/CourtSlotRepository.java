@@ -8,5 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface CourtSlotRepository extends JpaRepository<CourtSlot, UUID> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from CourtSlot s where s.id = :id")
+    java.util.Optional<CourtSlot> findLockedById(@org.springframework.data.repository.query.Param("id") UUID id);
     List<CourtSlot> findByCourt_Facility_IdAndPlayDateOrderByStartTimeAsc(UUID facilityId, LocalDate playDate);
 }

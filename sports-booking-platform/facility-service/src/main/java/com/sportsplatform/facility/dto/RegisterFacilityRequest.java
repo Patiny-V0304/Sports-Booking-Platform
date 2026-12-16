@@ -10,9 +10,9 @@ public record RegisterFacilityRequest(
         @NotBlank(message = "Địa chỉ không được để trống")
         String address,
         @NotNull(message = "Vĩ độ (latitude) không được để trống")
-        BigDecimal latitude,
+        @jakarta.validation.constraints.DecimalMin("-90") @jakarta.validation.constraints.DecimalMax("90") BigDecimal latitude,
         @NotNull(message = "Kinh độ (longitude) không được để trống")
-        BigDecimal longitude,
+        @jakarta.validation.constraints.DecimalMin("-180") @jakarta.validation.constraints.DecimalMax("180") BigDecimal longitude,
         @NotBlank(message = "URL giấy phép kinh doanh không được để trống")
         String businessLicenseUrl,
         boolean isOutdoor

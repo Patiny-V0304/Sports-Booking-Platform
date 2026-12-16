@@ -16,12 +16,12 @@ public record CreateCourtWithSlotsRequest(
         @NotNull(message = "Môn thể thao không được để trống")
         SportTypeEnum sportType,
         @NotEmpty(message = "Danh sách khung giờ không được để trống")
-        List<SlotItem> slots
+        List<@NotNull @jakarta.validation.Valid SlotItem> slots
 ) {
     public record SlotItem(
-            LocalDate playDate,
-            LocalTime startTime,
-            LocalTime endTime,
-            BigDecimal price
+            @NotNull @jakarta.validation.constraints.FutureOrPresent LocalDate playDate,
+            @NotNull LocalTime startTime,
+            @NotNull LocalTime endTime,
+            @NotNull @jakarta.validation.constraints.Positive BigDecimal price
     ) {}
 }

@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import com.sportsplatform.common.security.AccessPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -57,7 +59,30 @@ public class FacilityService {
         return facilityRepository.save(facility);
     }
 
+    public Facility getFacility(UUID id) {
+        return facilityRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
+    }
+
+    public Facility getActiveFacility(UUID id) {
+        Facility facility = getFacility(id);
+        if (!"ACTIVE".equals(facility.getStatus())) throw new IllegalArgumentException("Cụm sân chưa hoạt động");
+        return facility;
+    }
+
+    public List<Facility> findManagedFacilities(UUID managerId) { return facilityRepository.findByManagerId(managerId); }
+
+    public List<Facility> findByApprovalStatus(String status) {
+        if (!java.util.Set.of("PENDING_APPROVAL", "ACTIVE", "REJECTED").contains(status)) {
+            throw new IllegalArgumentException("Trạng thái không hợp lệ");
+        }
+        return facilityRepository.findByStatus(status);
+    }
+
     public List<Facility> findNearbyFacilities(double lat, double lng, double radiusKm) {
+        if (!Double.isFinite(lat) || !Double.isFinite(lng) || !Double.isFinite(radiusKm)
+                || lat < -90 || lat > 90 || lng < -180 || lng > 180 || radiusKm <= 0 || radiusKm > 100) {
+            throw new IllegalArgumentException("Tọa độ không hợp lệ hoặc bán kính phải trong khoảng 0–100 km");
+        }
         return facilityRepository.findNearbyActiveFacilities(lat, lng, radiusKm);
     }
 
@@ -66,9 +91,7 @@ public class FacilityService {
         Facility facility = facilityRepository.findById(facilityId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
 
-        if (!facility.getManagerId().equals(managerId)) {
-            throw new IllegalStateException("Bạn không phải Chủ sân của cụm sân này");
-        }
+        AccessPolicy.requireOwner(managerId, facility.getManagerId());
         if (!"ACTIVE".equals(facility.getStatus())) {
             throw new IllegalStateException("Cụm sân chưa được Admin phê duyệt (ACTIVE)");
         }
@@ -81,6 +104,21 @@ public class FacilityService {
                 .build();
         courtRepository.save(court);
 
+        List<CreateCourtWithSlotsRequest.SlotItem> input = req.slots();
+        for (int i = 0; i < input.size(); i++) {
+            var item = input.get(i);
+            if (!item.endTime().isAfter(item.startTime())
+                    || !LocalDateTime.of(item.playDate(), item.startTime()).isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+                throw new IllegalArgumentException("Khung giờ phải ở tương lai và giờ kết thúc phải sau giờ bắt đầu");
+            }
+            for (int j = 0; j < i; j++) {
+                var other = input.get(j);
+                if (item.playDate().equals(other.playDate()) && item.startTime().isBefore(other.endTime())
+                        && other.startTime().isBefore(item.endTime())) {
+                    throw new IllegalArgumentException("Các khung giờ của một sân không được chồng lấn");
+                }
+            }
+        }
         List<CourtSlot> slots = new ArrayList<>();
         for (CreateCourtWithSlotsRequest.SlotItem item : req.slots()) {
             slots.add(CourtSlot.builder()
@@ -96,16 +134,19 @@ public class FacilityService {
         return court;
     }
 
+    @Transactional(readOnly = true)
     public List<SlotViewResponse> getFacilitySlotsByDate(UUID facilityId, LocalDate playDate) {
+        getActiveFacility(facilityId);
         List<CourtSlot> slots = courtSlotRepository
                 .findByCourt_Facility_IdAndPlayDateOrderByStartTimeAsc(facilityId, playDate);
 
         return slots.stream().map(slot -> {
             // Nếu DB đang là AVAILABLE nhưng trên Redis đang có khóa 5 phút -> Hiển thị là LOCKED
             String effectiveStatus = slot.getStatus();
-            if ("AVAILABLE".equals(effectiveStatus) && slotLockService.isSlotLockedInRedis(slot.getId())) {
-                effectiveStatus = "LOCKED";
-            }
+            if ("LOCKED".equals(effectiveStatus) && slot.getLockExpiresAt() != null
+                    && !slot.getLockExpiresAt().isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) effectiveStatus = "AVAILABLE";
+            if (!LocalDateTime.of(slot.getPlayDate(), slot.getStartTime()).isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))
+                    && "AVAILABLE".equals(effectiveStatus)) effectiveStatus = "UNAVAILABLE";
             return new SlotViewResponse(
                     slot.getId(),
                     slot.getCourt().getId(),
@@ -123,52 +164,88 @@ public class FacilityService {
     /**
      * API Nội bộ: Khóa tạm Slot trên Redis trong 5 phút khi Người chơi bấm "Đặt sân"
      */
-    @Transactional
-    public SlotLockResponse lockSlotForBooking(UUID slotId, UUID userId) {
+    @Transactional(readOnly = true)
+    public SlotLockResponse getSlotForRequest(UUID slotId) {
         CourtSlot slot = courtSlotRepository.findById(slotId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khung giờ sân"));
-
-        if (!"AVAILABLE".equals(slot.getStatus())) {
-            throw new IllegalStateException("Khung giờ này đã có người đặt (BOOKED)");
+        var court = slot.getCourt();
+        var facility = court.getFacility();
+        var now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        boolean expired = "LOCKED".equals(slot.getStatus()) && slot.getLockExpiresAt() != null && !slot.getLockExpiresAt().isAfter(now);
+        if ((!"AVAILABLE".equals(slot.getStatus()) && !expired) || !"ACTIVE".equals(court.getStatus())
+                || !"ACTIVE".equals(facility.getStatus()) || !LocalDateTime.of(slot.getPlayDate(), slot.getStartTime()).isAfter(now)) {
+            throw new IllegalStateException("Khung giờ không còn nhận yêu cầu");
         }
-
-        // Thử khóa nguyên tử trên Redis (SETNX TTL 5 phút)
-        boolean locked = slotLockService.tryLockSlot(slotId, userId);
-        if (!locked) {
-            throw new IllegalStateException("Khung giờ này đang được người chơi khác giữ chỗ thanh toán");
-        }
-
-        Court court = slot.getCourt();
-        Facility facility = court.getFacility();
-
-        return new SlotLockResponse(
-                slot.getId(),
-                court.getId(),
-                facility.getId(),
-                facility.getName(),
-                court.getCourtName(),
-                Boolean.TRUE.equals(facility.getIsOutdoor()),
-                slot.getPlayDate(),
-                slot.getStartTime(),
-                slot.getEndTime(),
-                slot.getPrice()
-        );
+        return new SlotLockResponse(slot.getId(), court.getId(), facility.getId(), facility.getName(), court.getCourtName(),
+                court.getSportType(), Boolean.TRUE.equals(facility.getIsOutdoor()), slot.getPlayDate(), slot.getStartTime(), slot.getEndTime(), slot.getPrice());
     }
 
-    /**
-     * API Nội bộ: Chốt trạng thái BOOKED hoặc trả về AVAILABLE (khi hủy đơn / đổi lịch)
-     */
     @Transactional
-    public void updateSlotStatus(UUID slotId, String status, UUID bookingId) {
-        CourtSlot slot = courtSlotRepository.findById(slotId)
+    public SlotLockResponse lockSlotForBooking(UUID slotId, UUID userId, UUID reservationId) {
+        CourtSlot slot = courtSlotRepository.findLockedById(slotId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khung giờ sân"));
-
-        slot.setStatus(status);
-        slot.setCurrentBookingId("BOOKED".equals(status) ? bookingId : null);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        boolean expired = "LOCKED".equals(slot.getStatus()) && slot.getLockExpiresAt() != null
+                && !slot.getLockExpiresAt().isAfter(now);
+        if (!"AVAILABLE".equals(slot.getStatus()) && !expired) {
+            throw new IllegalStateException("Khung giờ đã được đặt hoặc đang giữ chỗ");
+        }
+        Court court = slot.getCourt();
+        Facility facility = court.getFacility();
+        if (!"ACTIVE".equals(court.getStatus()) || !"ACTIVE".equals(facility.getStatus())
+                || !LocalDateTime.of(slot.getPlayDate(), slot.getStartTime()).isAfter(now)) {
+            throw new IllegalStateException("Sân không hoạt động hoặc khung giờ đã qua");
+        }
+        if (!slotLockService.tryLockSlot(slotId, reservationId)) {
+            throw new IllegalStateException("Khung giờ đang được giữ chỗ thanh toán");
+        }
+        slot.setStatus("LOCKED");
+        slot.setReservationId(reservationId);
+        slot.setLockExpiresAt(now.plusMinutes(5));
         courtSlotRepository.save(slot);
+        // A database rollback must not leave an orphan Redis reservation.
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) slotLockService.unlockSlot(slotId, reservationId);
+                    }
+                });
+        return new SlotLockResponse(slot.getId(), court.getId(), facility.getId(), facility.getName(),
+                court.getCourtName(), court.getSportType(), Boolean.TRUE.equals(facility.getIsOutdoor()), slot.getPlayDate(),
+                slot.getStartTime(), slot.getEndTime(), slot.getPrice());
+    }
 
-        // Xóa khóa tạm trên Redis sau khi đã chốt trạng thái DB hoặc khi giải phóng sân
-        slotLockService.unlockSlot(slotId);
+    @Transactional
+    public void updateSlotStatus(UUID slotId, String status, UUID bookingId, UUID reservationId) {
+        CourtSlot slot = courtSlotRepository.findLockedById(slotId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khung giờ sân"));
+        if (!"BOOKED".equals(status) && !"AVAILABLE".equals(status)) {
+            throw new IllegalArgumentException("Trạng thái chỉ nhận BOOKED hoặc AVAILABLE");
+        }
+        if ("BOOKED".equals(status)) {
+            if (bookingId == null) throw new IllegalArgumentException("Thiếu mã đơn đặt sân");
+            if ("BOOKED".equals(slot.getStatus()) && bookingId.equals(slot.getCurrentBookingId())
+                    && reservationId.equals(slot.getReservationId())) return;
+            if (!"LOCKED".equals(slot.getStatus()) || !reservationId.equals(slot.getReservationId())
+                    || slot.getLockExpiresAt() == null || !slot.getLockExpiresAt().isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+                throw new IllegalStateException("Giữ chỗ đã hết hạn hoặc thuộc về đơn khác");
+            }
+            slot.setStatus("BOOKED");
+            slot.setCurrentBookingId(bookingId);
+            slot.setLockExpiresAt(null);
+        } else {
+            // Stale failures/cancellations cannot release another customer's reservation.
+            if (!reservationId.equals(slot.getReservationId())) return;
+            if ("BOOKED".equals(slot.getStatus()) && !java.util.Objects.equals(bookingId, slot.getCurrentBookingId())) {
+                throw new IllegalStateException("Khung giờ thuộc về đơn đặt sân khác");
+            }
+            slot.setStatus("AVAILABLE");
+            slot.setCurrentBookingId(null);
+            slot.setReservationId(null);
+            slot.setLockExpiresAt(null);
+        }
+        courtSlotRepository.save(slot);
+        slotLockService.unlockSlot(slotId, reservationId);
     }
 
     /**
