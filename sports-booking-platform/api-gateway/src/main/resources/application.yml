@@ -47,6 +47,11 @@ spring:
                 - Path=/api/v1/lobbies/**, /api/v1/reviews/**
 
 app:
+  support:
+    api-key: "${OPENAI_API_KEY:}"
+    model: "${SUPPORT_AI_MODEL:gpt-4.1-mini}"
+    origin: "${FRONTEND_ORIGIN:http://127.0.0.1:*}"
+    alternate-origin: "${FRONTEND_ORIGIN:http://localhost:*}"
   jwt:
     secret: "${JWT_SECRET:SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure}"
   internal-key: "${INTERNAL_API_KEY:local-development-internal-key-change-me}"
