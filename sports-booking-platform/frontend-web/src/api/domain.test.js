@@ -39,8 +39,7 @@ test('unpaid bookings do not promise a deposit refund', () => {
 });
 test('sport, price and indoor filters combine correctly', () => {
   const result = filterFacilities(demoFacilities, { sport: 'BADMINTON', maxPrice: 110000, indoor: true });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].id, 'demo-4');
+  assert.deepEqual(result.map(f => f.id), ['demo-4', 'demo-7', 'demo-8']);
 });
 test('time filtering requires a genuinely available matching slot', () => {
   const facilities = [{ ...demoFacilities[0], slots: [{ startTime: '17:00', status: 'BOOKED' }, { startTime: '16:00', status: 'AVAILABLE' }] }];

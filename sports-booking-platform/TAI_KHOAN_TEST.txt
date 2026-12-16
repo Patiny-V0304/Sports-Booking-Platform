@@ -14,6 +14,12 @@ FACILITY_MANAGER | owner03@sannha.test  | 0900000008    | Chủ sân Ông Địa
 FACILITY_MANAGER | owner04@sannha.test  | 0900000009    | Chủ sân Hoa Lư   | 100        | ACTIVE
 FACILITY_MANAGER | owner05@sannha.test  | 0900000010    | Chủ sân Phú Thọ  | 100        | ACTIVE
 FACILITY_MANAGER | owner06@sannha.test  | 0900000011    | Chủ sân Botanica | 100        | ACTIVE
+FACILITY_MANAGER | owner07@sannha.test  | 0900000012    | Chủ sân Hùng Cường   | 100        | ACTIVE
+FACILITY_MANAGER | owner08@sannha.test  | 0900000013    | Chủ sân Thiên Phú    | 100        | ACTIVE
+FACILITY_MANAGER | owner09@sannha.test  | 0900000014    | Chủ sân Dĩ An Club   | 100        | ACTIVE
+FACILITY_MANAGER | owner10@sannha.test  | 0900000015    | Chủ sân Bình An      | 100        | ACTIVE
+FACILITY_MANAGER | owner11@sannha.test  | 0900000016    | Chủ sân B.Pickleball | 100        | ACTIVE
+FACILITY_MANAGER | owner12@sannha.test  | 0900000017    | Chủ sân An Bình      | 100        | ACTIVE
 PLAYER           | player01@sannha.test | 0900000004    | Nguyễn Minh Anh | 100         | ACTIVE
 PLAYER           | player02@sannha.test | 0900000005    | Trần Hoàng Nam  | 90          | ACTIVE
 PLAYER           | player03@sannha.test | 0900000006    | Lê Thảo Linh    | 70          | ACTIVE
@@ -21,7 +27,8 @@ PLAYER           | banned@sannha.test   | 0900000007    | Người chơi bị kh
 
 Tài khoản BANNED phải bị từ chối đăng nhập, dù nhập đúng mật khẩu.
 Trong môi trường mô phỏng, chạy python scripts/check-simulation.py --seed-only
-để nạp cả tài khoản và 6 cụm sân tương ứng, kèm lịch và giá cho 30 ngày.
+để nạp cả tài khoản và 12 cụm sân tương ứng, kèm lịch và giá cho 30 ngày.
+owner07 đến owner12 mỗi tài khoản quản lý một cụm sân tại Dĩ An, Bình Dương.
 owner01 còn quản lý sân kiểm thử thanh toán riêng của dự án.
 
 NẠP TÀI KHOẢN VÀO BACKEND

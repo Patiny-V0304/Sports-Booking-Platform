@@ -67,7 +67,7 @@ def seed_venues():
     hours = catalog["hours"]
     owners = dict(row.split("|") for row in sql("identity_db", """
         SELECT email, id FROM users WHERE role = 'FACILITY_MANAGER' AND status = 'ACTIVE'
-        AND email ~ '^owner0[1-6]@sannha[.]test$';
+        AND email ~ '^owner[0-9]{2}@sannha[.]test$';
     """).splitlines())
     plans = []
     for venue in catalog["venues"]:

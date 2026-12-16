@@ -7,7 +7,7 @@ import { filterFacilities } from './domain.js';
 
 test('each manager, real location and downloadable plan has a unique matching venue', () => {
   for (const key of ['owner', 'slug', 'liveId', 'id']) {
-    assert.equal(new Set(venues.map(v => v[key])).size, 6);
+    assert.equal(new Set(venues.map(v => v[key])).size, venues.length);
   }
   for (const v of venues) {
     assert.equal(findVenue(v.liveId), findVenue(v.id));
@@ -49,4 +49,12 @@ test('weekday, weekend and exact rate boundaries match hourly inventory', () => 
 
 test('district 1 does not also match districts 10 and 11', () => {
   assert.deepEqual(filterFacilities(venues, { area: 'Quận 1' }).map(v => v.slug), ['hoa-lu']);
+});
+
+test('Dĩ An has six distinct managers and can be found without accents', () => {
+  const local = filterFacilities(venues, { area: 'Dĩ An' });
+  assert.deepEqual(local.map(v => v.owner).sort(), ['owner07', 'owner08', 'owner09', 'owner10', 'owner11', 'owner12']);
+  assert.deepEqual(filterFacilities(venues, { query: 'di an binh duong' }), local);
+  assert.equal(filterFacilities(local, { sport: 'PICKLEBALL' }).length, 4);
+  assert.equal(filterFacilities(local, { sport: 'BADMINTON' }).length, 2);
 });

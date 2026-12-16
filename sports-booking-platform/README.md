@@ -60,7 +60,7 @@ DB cũ cần chạy [migration thanh toán](init-db/migrations/20261206-booking-
 
 Để thử thanh toán khi chưa có khóa MoMo, dùng môi trường riêng: `./scripts/start-simulation.ps1 -Build` (chỉ cần `-Build` khi JAR thiếu/cũ), rồi `python scripts/check-simulation.py --seed-only`. Script dùng DB/Redis/RabbitMQ riêng ở cổng 15432/16379/15673 và profile `simulation`; frontend vẫn mở ở `http://127.0.0.1:5173`. Dùng các tài khoản mẫu bên dưới. Để dừng: `./scripts/stop-simulation.ps1`; dữ liệu thử được giữ lại. Kiểm tra xuyên API bằng `python scripts/check-simulation.py` sẽ tạo thêm giao dịch và số dư **mô phỏng**, đồng thời điều chỉnh giờ của các đơn kiểm thử để không phải chờ hết trận. Các yêu cầu hoàn cọc có thể được admin duyệt bằng mã SIM... trong môi trường demo, không chuyển tiền thật.
 
-Xem [11 tài khoản thử](TAI_KHOAN_TEST.txt) và [6 cụm sân, vị trí, ảnh sơ đồ và bảng giá](docs/san-va-bang-gia.md). File [seed-test-accounts.sql](init-db/seed-test-accounts.sql) chỉ thêm tài khoản mẫu và giữ nguyên những tài khoản đã tồn tại. Lệnh `--seed-only` tạo thêm lịch mô phỏng trong 30 ngày cho 36 sân con và bàn.
+Xem [17 tài khoản thử](TAI_KHOAN_TEST.txt) và [12 cụm sân, vị trí, ảnh sơ đồ và bảng giá](docs/san-va-bang-gia.md). File [seed-test-accounts.sql](init-db/seed-test-accounts.sql) chỉ thêm tài khoản mẫu và giữ nguyên những tài khoản đã tồn tại. Lệnh `--seed-only` tạo thêm lịch mô phỏng trong 30 ngày cho 72 sân con và bàn, trong đó có 36 sân tại Dĩ An, Bình Dương.
 
 - Đăng ký qua frontend hoặc `POST /api/v1/auth/register`, gồm `phone`, `email`, `password` (8–72 ký tự, tối đa 72 byte UTF-8), `fullName`, `role` (`PLAYER` hoặc `FACILITY_MANAGER`).
 - Đăng nhập bằng `phoneOrEmail` và `password`; gửi `Authorization: Bearer <accessToken>` khi gọi API cần đăng nhập.

@@ -83,7 +83,9 @@ export function localIntent(message, day = today(), previousOwnerStep) {
   if (topic) return { topic };
   const sport = /\bcau long|badminton/.test(text) ? 'BADMINTON'
     : /pickle|pickel/.test(text) ? 'PICKLEBALL' : /bong ban|table tennis/.test(text) ? 'TABLE_TENNIS' : '';
-  const area = DISTRICTS.find(d => text.replace(/\bq\s*(\d+)/g, 'quan $1').includes(normalizeText(d).replace(/^tp /, '')));
+  const location = ' ' + text.replace(/\bq\s*(\d+)/g, 'quan $1') + ' ';
+  const area = DISTRICTS.find(d => location.includes(' ' + normalizeText(d).replace(/^tp /, '') + ' '))
+    ?? (location.includes(' binh duong ') ? 'Dĩ An' : undefined);
   const date = /\b(ngay kia|mot kia|ngay mot)\b/.test(text) ? addDays(day, 2)
     : /\bmai\b/.test(text) ? addDays(day, 1) : /\b(hom nay|toi nay|chieu nay|sang nay)\b/.test(text) ? day : '';
   const clock = message.toLowerCase().match(/\b([01]?\d|2[0-3])\s*(?:h|giờ|gio|:)\s*([0-5]\d)?/);
@@ -152,6 +154,7 @@ export async function answerQuestion(message, previous, { interpret, facilities,
   signal?.throwIfAborted();
   const ai = intent && intent.topic !== 'OTHER' && (intent.topic === 'SEARCH' || Object.hasOwn(guides, intent.topic));
   if (!ai) intent = local;
+  else if (intent.topic === 'SEARCH' && local.area) intent = { ...intent, area: local.area };
   const topic = intent.topic;
   const mode = ai ? 'ai' : 'local';
   if (topic === 'SEARCH') return { ...await search(intent, previous?.filters, facilities, signal), topic, mode };

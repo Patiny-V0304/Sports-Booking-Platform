@@ -292,7 +292,7 @@ export default function App() {
               <div className="footer-brand">
                 <Brand />
                 <p className="footer-desc">
-                  Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP. Hồ Chí Minh.
+                  Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP.HCM và Dĩ An, Bình Dương.
                 </p>
                 <nav className="footer-social" aria-label="Mạng xã hội">
                   <a href="https://facebook.com/" target="_blank" rel="noopener noreferrer" aria-label="Facebook">

@@ -12,6 +12,14 @@ Tên và địa chỉ được đối chiếu từ các nguồn dưới đây. G
 | owner04@sannha.test | [CLB bóng bàn Hoa Lư](https://clbbongbanhoalu.com/) · 2 Đinh Tiên Hoàng, Quận 1, TP. Hồ Chí Minh | [10.78791, 106.70162](https://mapcarta.com/vi/W165567733) | [6 vị trí](../frontend-web/public/images/plans/hoa-lu.svg) |
 | owner05@sannha.test | [Sân cầu lông Phú Thọ](https://tuanviet.vn/danh-sach-san-cau-long-quan-11) · 1 Lữ Gia, Quận 11, TP. Hồ Chí Minh | [10.769403, 106.657804](https://streetdb.vn/spots/nha-thi-dau-phu-tho) | [4 vị trí](../frontend-web/public/images/plans/phu-tho.svg) |
 | owner06@sannha.test | [CLB bóng bàn Botanica Premier](https://bongbantphcm.vn/clb-hoi-vien) · 108 Hồng Hà, Tân Bình, TP. Hồ Chí Minh | [10.81156, 106.6695](https://mapcarta.com/vi/W621721318) | [8 vị trí](../frontend-web/public/images/plans/botanica.svg) |
+| owner07@sannha.test | [Sân cầu lông Hùng Cường](https://vn.near-place.com/san-cau-long-hung-cuong-nguyen-van-sieu-di-an/da) · Đường Nguyễn Văn Siêu, Dĩ An, Bình Dương | [10.911914, 106.76837](https://vn.near-place.com/san-cau-long-hung-cuong-nguyen-van-sieu-di-an/da) | [8 vị trí](../frontend-web/public/images/plans/hung-cuong.svg) |
+| owner08@sannha.test | [CLB cầu lông Thiên Phú](https://vn.near-place.com/cau-lac-bo-cau-long-thien-phu-di-an/pl) · Dĩ An, Bình Dương | [10.905304, 106.756325](https://vn.near-place.com/cau-lac-bo-cau-long-thien-phu-di-an/pl) | [6 vị trí](../frontend-web/public/images/plans/thien-phu.svg) |
+| owner09@sannha.test | [Pickleball Dĩ An Club](https://courts.thepicklebase.com/vn/vietnam/di-an/pickleball-di-an-club) · 39 Đường số 16, Dĩ An, Bình Dương | [10.887997, 106.764375](https://courts.thepicklebase.com/vn/vietnam/di-an/pickleball-di-an-club) | [6 vị trí](../frontend-web/public/images/plans/pickleball-di-an.svg) |
+| owner10@sannha.test | [Pickleball Bình An](https://courts.thepicklebase.com/vn/vietnam/phuong-dong-hoa/pickleball-binh-an) · 25 Đường Lồ Ồ, Đông Hoà, Dĩ An, Bình Dương | [10.899127, 106.795948](https://courts.thepicklebase.com/vn/vietnam/phuong-dong-hoa/pickleball-binh-an) | [4 vị trí](../frontend-web/public/images/plans/pickleball-binh-an.svg) |
+| owner11@sannha.test | [Sân B.Pickleball](https://courts.thepicklebase.com/vn/vietnam/dong-hoa/san-b-pickleball) · 22A Đường Thống Nhất, Đông Hòa, Dĩ An, Bình Dương | [10.891393, 106.792576](https://courts.thepicklebase.com/vn/vietnam/dong-hoa/san-b-pickleball) | [6 vị trí](../frontend-web/public/images/plans/b-pickleball.svg) |
+| owner12@sannha.test | [An Bình Pickleball](https://courts.thepicklebase.com/vn/vietnam/tp-hcm/an-binh-pickleball) · 12/15 Kha Vạn Cân, Bình Đường 2, Dĩ An, Bình Dương | [10.869252, 106.76165](https://courts.thepicklebase.com/vn/vietnam/tp-hcm/an-binh-pickleball) | [6 vị trí](../frontend-web/public/images/plans/an-binh-pickleball.svg) |
+
+Chọn **Khu vực → Dĩ An** để xem 2 cụm cầu lông và 4 cụm pickleball. Danh mục dùng địa danh **Dĩ An, Bình Dương** để tiện tìm kiếm, kể cả khi nguồn ghi địa chỉ mới thuộc TP.HCM. Ghim của Thiên Phú chỉ có tọa độ tham khảo, chưa có số nhà và tên đường.
 
 ## Giá mỗi ca 60 phút
 
@@ -25,6 +33,12 @@ Các cột giá ghi theo **nghìn đồng**. Trong mỗi ô, số đầu áp d�
 | Sân cầu lông Phú Thọ | 100 / 110 | 120 / 120 | 110 / 115 |
 | Pickleball 426 | 150 / 180 | 210 / 250 | 180 / 210 |
 | CLB bóng bàn Botanica Premier | 60 / 70 | 85 / 100 | 70 / 80 |
+| Sân cầu lông Hùng Cường | 80 / 100 | 130 / 150 | 100 / 120 |
+| CLB cầu lông Thiên Phú | 70 / 90 | 120 / 140 | 90 / 110 |
+| Pickleball Dĩ An Club | 120 / 140 | 180 / 200 | 150 / 170 |
+| Pickleball Bình An | 80 / 100 | 150 / 170 | 120 / 140 |
+| Sân B.Pickleball | 70 / 90 | 140 / 160 | 110 / 130 |
+| An Bình Pickleball | 60 / 80 | 130 / 150 | 100 / 120 |
 
 [Danh mục dùng chung](../frontend-web/src/api/venues.json) cấp dữ liệu cho cả môi trường mô phỏng và bản demo. Sau khi sửa vị trí hoặc số sân, chạy `node scripts/render-venue-plans.mjs` trong thư mục `frontend-web` để cập nhật ảnh SVG. Tọa độ của các vị trí có nguồn Mapcarta dựa trên [dữ liệu OpenStreetMap](https://www.openstreetmap.org/copyright).
 

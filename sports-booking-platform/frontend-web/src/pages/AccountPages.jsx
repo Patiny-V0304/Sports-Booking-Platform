@@ -642,7 +642,7 @@ function OwnerForm({ type, facilityId, onClose }) {
             </label>
             <label>
               Địa chỉ chi tiết
-              <input name="address" required placeholder="Số nhà, tên đường, quận/huyện, TP.HCM" />
+              <input name="address" required placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" />
             </label>
             <div className="form-row">
               <label>

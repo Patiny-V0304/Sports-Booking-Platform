@@ -1,5 +1,5 @@
 export const SPORTS = { BADMINTON: 'Cầu lông', PICKLEBALL: 'Pickleball', TABLE_TENNIS: 'Bóng bàn' };
-export const DISTRICTS = ['Quận 10', 'Quận 11', 'Bình Thạnh', 'TP. Thủ Đức', 'Tân Bình', 'Quận 1'];
+export const DISTRICTS = ['Quận 10', 'Quận 11', 'Bình Thạnh', 'TP. Thủ Đức', 'Tân Bình', 'Quận 1', 'Dĩ An'];
 export const normalizeText = value => value.toLowerCase().normalize('NFD')
   .replace(/\p{M}/gu, '').replaceAll('đ', 'd').replace(/[^a-z0-9]+/g, ' ').trim();
 export const LEVELS = { NEWBIE: 'Mới bắt đầu', INTERMEDIATE: 'Trung bình', GOOD: 'Khá', EXCELLENT: 'Nâng cao' };

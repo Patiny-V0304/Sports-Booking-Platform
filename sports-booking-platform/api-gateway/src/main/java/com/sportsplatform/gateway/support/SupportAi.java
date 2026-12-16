@@ -20,7 +20,7 @@ public class SupportAi {
     public enum Sport { BADMINTON, PICKLEBALL, TABLE_TENNIS }
     public record Intent(Topic topic, Sport sport, String area, String date, String time, Integer maxPrice) {}
 
-    private static final List<String> AREAS = List.of("", "Quận 10", "Quận 11", "Bình Thạnh", "TP. Thủ Đức", "Tân Bình");
+    private static final List<String> AREAS = List.of("", "Quận 10", "Quận 11", "Bình Thạnh", "TP. Thủ Đức", "Tân Bình", "Quận 1", "Dĩ An");
     private static final Pattern PRIVATE = Pattern.compile(
             "(?iu)@|(?:\\d[ .-]?){9,}|https?://|token=|\\b(?:otp|password|mật khẩu|mat khau)\\b");
     private static final Map<String, Object> SCHEMA = Map.of(
