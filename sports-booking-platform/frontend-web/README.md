@@ -35,6 +35,10 @@ npm run preview
 | Tài khoản `/tai-khoan` | Hồ sơ, điểm uy tín, trình độ từng môn, đăng xuất; chuyển vai trò chủ sân trong demo. |
 | Chủ sân `/quan-ly` | Xem tên/số điện thoại khách, gọi xác nhận và giữ sân chờ cọc; check-in, hoàn tất/vắng mặt/hủy; số dư và yêu cầu rút. Admin duyệt hồ sơ sân và xác nhận/từ chối yêu cầu rút. Demo là chế độ xem khu vực này. |
 
+## Sân và vị trí
+
+Xem [sáu cụm sân, tài khoản quản lý, nguồn tọa độ và biểu phí mô phỏng](../docs/san-va-bang-gia.md). Mở sơ đồ để chọn vị trí, phóng to hoặc tải ảnh SVG. Thẻ Google Maps cho phép xem vị trí và chỉ đường tới khuôn viên. Mức phí và vé thử không áp dụng tại sân thật.
+
 ## Kết nối backend thật
 
 Không cần tạo `.env` để dùng cấu hình local mặc định. Nếu cần đổi địa chỉ API, sao chép `.env.example` thành `.env` với các giá trị:
@@ -77,7 +81,7 @@ Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch m�
 - JWT chỉ lưu trong `sessionStorage`, được xóa khi đăng xuất/hết phiên; frontend chỉ gửi `Authorization`, không biết khóa nội bộ.
 - Yêu thích và dữ liệu demo lưu trong `localStorage` trên thiết bị. Không có tài khoản thật hoặc mật khẩu nào được lưu trong bộ dữ liệu demo.
 - Ảnh sân là ảnh minh họa từ Unsplash và đồ họa SVG tự dựng; không phải ảnh được chủ sân cung cấp. Nhãn ảnh tại trang chi tiết thể hiện điều này.
-- Ảnh đã được lưu trong `public/images`. Google Fonts và bản đồ OpenStreetMap cần Internet; nếu font không tải được, giao diện dùng sans-serif của hệ thống.
+- Ảnh đã được lưu trong `public/images`. Google Fonts và Google Maps cần Internet. Nếu font không tải được, giao diện dùng sans-serif của hệ thống.
 - Mỗi đơn tương ứng một slot theo hợp đồng backend. QR check-in chứa đường dẫn xác nhận và token backend. QR thanh toán chứa payload VietQR của đúng lệnh; mở trang thanh toán không đồng nghĩa đã nhận tiền.
 
 Kiểm tra hình ảnh/tương tác trực tiếp trên Chrome và thiết bị thật vẫn cần thực hiện trước khi phát hành. Nếu không có kết nối công cụ trình duyệt, cần kiểm tra thủ công bổ sung; build, render và hợp đồng API được kiểm tra riêng.

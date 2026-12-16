@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   MapPin,
-  Star,
   Heart,
   CalendarDays,
   Clock3,
@@ -23,6 +22,8 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { QrImage } from '../components/PaymentUI';
+import { findVenue, mapLinks } from '../api/venues';
+import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
 import { bookingAmounts } from '../api/payment-state.js';
 import { checkInUrl } from '../api/check-in.js';
 import { api, enrichFacility, isDemo } from '../api/client';
@@ -46,10 +47,11 @@ function dayOfWeekInfo(dayStr) {
   const dow = d.getDay();
   const labels = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   return {
-    short: dayStr === today() ? 'Hôm nay' : labels[dow],
+    short: labels[dow],
     isSat: dow === 6,
     isSun: dow === 0,
-    num: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`,
+    num: dayStr.slice(8),
+    month: dayStr.slice(5, 7),
   };
 }
 
@@ -124,7 +126,7 @@ export function FacilityPage() {
   }
 
   const selected = resource.data?.slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
-  const courts = [...new Set((resource.data?.slots || []).map(s => s.courtName))];
+  const courts = [...new Set((resource.data?.slots || []).map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
   const courtSlots = (resource.data?.slots || []).filter(s => !activeCourt || s.courtName === activeCourt);
 
@@ -183,6 +185,7 @@ export function FacilityPage() {
   }
 
   const { facility: f, slots } = resource.data;
+  const venue = findVenue(f.id);
   const availablePrices = slots.filter(s => s.status === 'AVAILABLE').map(s => Number(s.price));
   const pricingRows = summarizePricing(slots, f.sports);
   const stripStart = addDays(today(), weekOffset * 7);
@@ -213,7 +216,7 @@ export function FacilityPage() {
       <div className="container-narrow">
         {/* BREADCRUMB */}
         <div className="breadcrumb-trail light-bg">
-          <Link to="/">Sảnh chính</Link>
+          <Link to="/">Trang chủ</Link>
           <ChevronRight size={14} />
           <Link to="/tim-san">Tìm sân</Link>
           <ChevronRight size={14} />
@@ -227,7 +230,7 @@ export function FacilityPage() {
             alt={`Không gian minh họa ${f.name}`}
             onError={e => { e.currentTarget.src = '/images/table-tennis.svg'; }}
           />
-          <span className="detail-cover-label">ẢNH MINH HỌA MÔN THỂ THAO // {f.isOutdoor ? 'SÂN NGOÀI TRỜI' : 'SÂN TRONG NHÀ'}</span>
+          <span className="detail-cover-label">Ảnh minh họa · {f.isOutdoor ? 'Ngoài trời' : 'Trong nhà'}</span>
           <button
             type="button"
             className={`field-fav ${favorites.includes(id) ? 'saved' : ''}`}
@@ -249,13 +252,11 @@ export function FacilityPage() {
               <h1>{f.name}</h1>
               <div className="detail-meta-row">
                 <span>
-                  <Star size={15} fill="currentColor" className="star-icon" />
-                  <strong>{Number(f.ratingAvg || 0).toFixed(1)}</strong>
-                  {f.reviews ? ` (${f.reviews} đánh giá)` : ''}
+                  <strong>{Number(f.ratingAvg) > 0 ? Number(f.ratingAvg).toFixed(1) : 'Chưa có đánh giá'}</strong>
                 </span>
                 <span>
                   <MapPin size={15} className="pin-icon" />
-                  {f.address}
+                  <a className="venue-pin" href={mapLinks(f).search} target="_blank" rel="noopener noreferrer">{f.address} <ExternalLink size={13} /></a>
                 </span>
                 <span>
                   {f.sports?.map(s => SPORTS[s]).join(' · ') || 'Cụm sân thể thao'} · {f.isOutdoor ? 'Ngoài trời' : 'Mái che'}
@@ -269,6 +270,7 @@ export function FacilityPage() {
           </button>
         </div>
 
+        {venue && <p className="venue-disclaimer">Địa điểm có thật · Sơ đồ, giá và lịch đặt được mô phỏng. Vé thử không có giá trị tại sân.</p>}
         {rescheduleId && (
           <div className="notice" style={{ marginTop: 0 }}>
             <Info size={18} />
@@ -285,7 +287,7 @@ export function FacilityPage() {
             className={tab === 'booking' ? 'active' : ''}
             onClick={() => setTab('booking')}
           >
-            <CalendarDays size={16} /> Sơ đồ giờ sân
+            <CalendarDays size={16} /> Sơ đồ &amp; đặt sân
           </button>
           <button
             type="button"
@@ -303,7 +305,7 @@ export function FacilityPage() {
             className={tab === 'info' ? 'active' : ''}
             onClick={() => setTab('info')}
           >
-            <MapPin size={16} /> Bản đồ &amp; tiện ích
+            <MapPin size={16} /> Google Maps
           </button>
         </div>
 
@@ -313,7 +315,9 @@ export function FacilityPage() {
             {tab === 'booking' && (
               <section className="bk-card">
                 <h2 className="bk-card-title">Sơ đồ sân con &amp; khung giờ</h2>
-                <p className="bk-card-sub">Chọn bảng sân con, lướt ngày thi đấu và chạm vào ô giờ còn trống để điền vào cuống vé bên phải.</p>
+                <p className="bk-card-sub">{venue ? 'Chạm vào sơ đồ để chọn vị trí, sau đó chọn ngày và ca trống.' : 'Chọn sân con, ngày và ca trống.'}</p>
+                {venue && <VenuePlan venue={venue} activeCourt={activeCourt} slots={slots}
+                  onPick={name => { setCourt(name); setSlotId(null); }} />}
 
                 {/* Sub-court Number Plates */}
                 {slotId && !selected && <p className="notice" role="status">Ca được gợi ý không còn trống. Bạn chọn ca khác nhé.</p>}
@@ -355,12 +359,15 @@ export function FacilityPage() {
                       return (
                         <button
                           key={day}
+                          aria-label={dateLabel(day, { weekday: 'long', year: 'numeric' })}
+                          aria-current={day === today() ? 'date' : undefined}
+                          aria-pressed={isActive}
                           type="button"
                           className={`date-card ${info.isSat ? 'sat' : ''} ${info.isSun ? 'sun' : ''} ${isActive ? 'active' : ''}`}
                           onClick={() => chooseDate(day)}
                         >
                           <span>{info.short}</span>
-                          <strong>{info.num}</strong>
+                          <strong>{info.num}<b className="date-month">/{info.month}</b></strong>
                         </button>
                       );
                     })}
@@ -465,9 +472,9 @@ export function FacilityPage() {
               <section className="bk-card">
                 <h2 className="bk-card-title">Biểu phí theo khung giờ</h2>
                 <p className="bk-card-sub">
-                  Tổng hợp từ lịch sân ngày {dateLabel(date)}. Cọc cố định 40.000đ sau khi chủ sân gọi điện xác nhận.
+                  Ngày chơi {dateLabel(date)}. Cọc cố định 40.000đ sau khi chủ sân gọi điện xác nhận.
                 </p>
-                {pricingRows.length ? (
+                {venue ? <VenueRates venue={venue} date={date} /> : pricingRows.length ? (
                   <div className="pricing-table-wrap">
                     <table className="pricing-table">
                       <thead>
@@ -512,44 +519,8 @@ export function FacilityPage() {
 
             {tab === 'info' && (
               <section className="bk-card">
-                <h2 className="bk-card-title">Vị trí &amp; tiện ích cụm sân</h2>
-                <p className="bk-card-sub">{f.address}</p>
-
-                <div className="map-panel" style={{ marginBottom: 20 }}>
-                  <iframe
-                    title={`Bản đồ vị trí ${f.name}`}
-                    loading="lazy"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${Number(f.longitude) - 0.015}%2C${Number(f.latitude) - 0.012}%2C${Number(f.longitude) + 0.015}%2C${Number(f.latitude) + 0.012}&layer=mapnik&marker=${f.latitude}%2C${f.longitude}`}
-                  />
-                  <div className="map-panel-bar">
-                    <span><MapPin size={16} /> {f.address}</span>
-                    <a
-                      className="text-button"
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${f.latitude},${f.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                    >
-                      Mở dẫn đường <ExternalLink size={14} />
-                    </a>
-                  </div>
-                </div>
-
-                <p style={{ color: 'var(--ink-soft)' }}>
-                  {f.isOutdoor
-                    ? 'Không gian ngoài trời thoáng đãng, mặt sân bám giày tốt cho những buổi giao lưu sôi động. Nên kiểm tra dự báo thời tiết trước giờ thi đấu.'
-                    : 'Cụm sân trong nhà có mái che và hệ thống đèn chiếu sáng tiêu chuẩn, duy trì nhịp độ thi đấu ổn định quanh năm.'}
-                </p>
-
-                <div className="amenities">
-                  <span><Check size={15} /> {f.isOutdoor ? 'Ngoài trời' : 'Mái che trong nhà'}</span>
-                  {(f.amenities || []).map(a => (
-                    <span key={a}><Check size={15} /> {a}</span>
-                  ))}
-                </div>
-                <p className="muted small" style={{ marginBottom: 0 }}>
-                  Hình ảnh và tiện ích trên bản trải nghiệm mang tính minh họa cho bộ môn.
-                </p>
+                <h2 className="bk-card-title">Vị trí trên Google Maps</h2>
+                <VenueMap facility={f} venue={venue} />
               </section>
             )}
           </div>
@@ -726,7 +697,7 @@ export function BookingsPage() {
       <section className="page-banner">
         <div className="container">
           <div className="breadcrumb-trail">
-            <Link to="/">Sảnh chính</Link>
+            <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
             <span>Vé đặt sân</span>
           </div>

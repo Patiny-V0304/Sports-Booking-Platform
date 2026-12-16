@@ -1,5 +1,5 @@
 export const SPORTS = { BADMINTON: 'Cầu lông', PICKLEBALL: 'Pickleball', TABLE_TENNIS: 'Bóng bàn' };
-export const DISTRICTS = ['Quận 10', 'Quận 11', 'Bình Thạnh', 'TP. Thủ Đức', 'Tân Bình'];
+export const DISTRICTS = ['Quận 10', 'Quận 11', 'Bình Thạnh', 'TP. Thủ Đức', 'Tân Bình', 'Quận 1'];
 export const normalizeText = value => value.toLowerCase().normalize('NFD')
   .replace(/\p{M}/gu, '').replaceAll('đ', 'd').replace(/[^a-z0-9]+/g, ' ').trim();
 export const LEVELS = { NEWBIE: 'Mới bắt đầu', INTERMEDIATE: 'Trung bình', GOOD: 'Khá', EXCELLENT: 'Nâng cao' };
@@ -42,7 +42,7 @@ export function filterFacilities(facilities, filters) {
     const prices = slots.filter(s => s.status === 'AVAILABLE').map(s => Number(s.price)).filter(Number.isFinite);
     return { ...f, slots, price: prices.length ? Math.min(...prices) : null };
   }).filter(f => (!filters.sport || f.sports.includes(filters.sport))
-    && (!area || normalizeText(f.address).includes(area))
+    && (!area || ` ${normalizeText(f.address)} `.includes(` ${area} `))
     && (!query || normalizeText(`${f.name} ${f.address}`).includes(query))
     && (!filters.maxPrice || f.price != null && f.price <= Number(filters.maxPrice))
     && (!filters.indoor || f.isOutdoor === false)

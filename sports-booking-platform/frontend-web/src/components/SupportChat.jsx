@@ -5,9 +5,9 @@ import { api, interpretQuestion, isDemo } from '../api/client';
 import { answerQuestion } from '../api/support';
 import './SupportChat.css';
 
-const prompts = ['Tìm sân cầu lông ngày mai', 'Đặt sân thế nào?', 'Hủy có được hoàn cọc?', 'Tìm đồng đội'];
+const prompts = ['Tìm sân cầu lông ngày mai', 'Đặt sân thế nào?', 'Hủy có được hoàn cọc?', 'Tìm đồng đội', 'Đăng ký chủ sân'];
 
-export default function SupportChat({ simulation }) {
+export default function SupportChat({ simulation, role, onRegisterOwner }) {
   const dialog = useRef(null);
   const log = useRef(null);
   const input = useRef(null);
@@ -50,7 +50,7 @@ export default function SupportChat({ simulation }) {
     try {
       const answer = await answerQuestion(question, history.at(-1)?.answer, {
         interpret: isDemo ? null : interpretQuestion,
-        facilities: api.facilities, demo: isDemo, simulation,
+        facilities: api.facilities, demo: isDemo, simulation, role,
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
       });
       if (!controller.signal.aborted) setTurns([...history, { question, answer }]);
@@ -78,14 +78,14 @@ export default function SupportChat({ simulation }) {
             <span className="support-mark"><Sparkles size={21} /></span>
             <div>
               <h2 id="support-title">Trợ lý Sân Nhà</h2>
-              <small>{isDemo ? 'Bản trải nghiệm · Dữ liệu mẫu' : 'Tìm sân và hướng dẫn đặt vé'}</small>
+              <small>{isDemo ? 'Bản trải nghiệm · Dữ liệu mẫu' : 'Hỗ trợ người chơi và chủ sân'}</small>
             </div>
             <button type="button" aria-label="Xóa cuộc trò chuyện" title="Xóa cuộc trò chuyện" onClick={clear}><RotateCcw size={17} /></button>
             <button type="button" aria-label="Đóng trò chuyện" onClick={close}><X size={21} /></button>
           </header>
           <div className="support-log" ref={log} role="log" aria-label="Cuộc trò chuyện" aria-live="polite">
             <div className="support-reply">
-              Chào bạn! Bạn muốn chơi môn gì, ở đâu và lúc mấy giờ? Mình sẽ tìm ca trống hoặc giải thích cách đặt sân.
+              Chào bạn! Mình có thể tìm giờ trống, hướng dẫn đặt sân hoặc giúp bạn đăng ký làm chủ sân.
             </div>
             {!turns.length && (
               <div className="support-prompts">
@@ -105,7 +105,12 @@ export default function SupportChat({ simulation }) {
                         <ArrowUpRight size={16} />
                       </Link>
                     ))}
-                    {answer.action && <Link className="support-link" to={answer.action.to} onClick={close}>{answer.action.label} <ArrowUpRight size={15} /></Link>}
+                    {answer.action?.type === 'registerOwner' && (
+                      <button type="button" className="support-owner" onClick={() => { close(); onRegisterOwner(); }}>
+                        {answer.action.label} <ArrowUpRight size={16} />
+                      </button>
+                    )}
+                    {answer.action?.to && <Link className="support-link" to={answer.action.to} onClick={close}>{answer.action.label} <ArrowUpRight size={15} /></Link>}
                     {answer.mode && <small className="support-source">{answer.mode === 'ai' ? 'AI hỗ trợ hiểu câu hỏi' : 'Tra cứu tự động'}</small>}
                   </div>
                 ) : <div className="support-reply"><LoaderCircle className="spin" size={16} /> Đang tra cứu…</div>}
@@ -118,7 +123,6 @@ export default function SupportChat({ simulation }) {
                 value={draft} placeholder="Ví dụ, pickleball tối mai…" onChange={e => setDraft(e.target.value)} />
               <button type="submit" disabled={busy || !draft.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button>
             </div>
-            <small>{!isDemo && 'Câu hỏi có thể được gửi đến OpenAI. '}Tránh gửi thông tin cá nhân, mật khẩu và mã QR.</small>
           </form>
         </div>
       </dialog>

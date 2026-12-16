@@ -63,7 +63,7 @@ export function ProfilePage() {
         <section className="page-banner">
           <div className="container">
             <div className="breadcrumb-trail">
-              <Link to="/">Sảnh chính</Link>
+              <Link to="/">Trang chủ</Link>
               <ChevronRight size={14} />
               <span>Thẻ thành viên</span>
             </div>
@@ -90,7 +90,7 @@ export function ProfilePage() {
       <section className="page-banner">
         <div className="container">
           <div className="breadcrumb-trail">
-            <Link to="/">Sảnh chính</Link>
+            <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
             <span>Thẻ thành viên</span>
           </div>
@@ -215,10 +215,11 @@ export function ManagementPage() {
 
   const allowed = user && ['FACILITY_MANAGER', 'ADMIN'].includes(user.role);
   const facilities = useLoad(
-    () => (!allowed ? [] : isDemo ? [{ ...demoFacilities[0], status: 'ACTIVE' }] : api.ownerFacilities()),
+    () => (!allowed ? [] : isDemo ? demoFacilities.map(f => ({ ...f, status: 'ACTIVE' })) : api.ownerFacilities()),
     [allowed, user?.userId, version]
   );
-  const facilityId = (facilities.data || []).some(f => f.id === selected) ? selected : facilities.data?.[0]?.id;
+  const defaultFacility = facilities.data?.find(f => f.status === 'ACTIVE' && f.name !== 'San mo phong thanh toan');
+  const facilityId = (facilities.data || []).some(f => f.id === selected) ? selected : defaultFacility?.id ?? facilities.data?.[0]?.id;
   const current = facilities.data?.find(f => f.id === facilityId);
   const bookings = useLoad(
     () =>
@@ -258,7 +259,7 @@ export function ManagementPage() {
         <section className="page-banner">
           <div className="container">
             <div className="breadcrumb-trail">
-              <Link to="/">Sảnh chính</Link>
+              <Link to="/">Trang chủ</Link>
               <ChevronRight size={14} />
               <span>Chủ sân</span>
             </div>
@@ -300,7 +301,7 @@ export function ManagementPage() {
       <section className="page-banner">
         <div className="container">
           <div className="breadcrumb-trail">
-            <Link to="/">Sảnh chính</Link>
+            <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
             <span>Bàn điều hành sân</span>
           </div>
@@ -349,6 +350,7 @@ export function ManagementPage() {
               </label>
 
               <div className="inline-actions">
+                {current?.status === 'ACTIVE' && <Link className="button secondary compact" to={`/san/${facilityId}`}>Sơ đồ, giá &amp; vị trí</Link>}
                 <button
                   type="button"
                   className="button secondary compact"
