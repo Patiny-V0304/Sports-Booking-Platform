@@ -23,6 +23,21 @@ public class MatchmakingController {
 
     private final MatchmakingService matchmakingService;
 
+    @GetMapping("/lobbies/mine")
+    public ApiResponse<List<TeamLobby>> myLobbies(@RequestHeader("X-User-Id") UUID userId) {
+        return ApiResponse.success("Phòng của bạn", matchmakingService.getMyLobbies(userId));
+    }
+
+    @GetMapping("/lobbies/{id}/members")
+    public ApiResponse<List<LobbyMember>> members(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
+        return ApiResponse.success("Thành viên trong phòng", matchmakingService.getMembers(userId, id));
+    }
+
+    @GetMapping("/lobbies/{id}/members/me")
+    public ApiResponse<LobbyMember> myMembership(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
+        return ApiResponse.success("Trạng thái tham gia phòng", matchmakingService.getMyMembership(userId, id));
+    }
+
     // 1. Xem danh sách phòng ghép kèo đang mở (Public cho cả Guest và Player)
     @GetMapping("/lobbies")
     public ResponseEntity<ApiResponse<List<TeamLobby>>> getOpenLobbies(

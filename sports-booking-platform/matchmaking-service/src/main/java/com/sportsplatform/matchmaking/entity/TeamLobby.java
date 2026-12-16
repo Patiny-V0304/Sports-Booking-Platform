@@ -33,6 +33,7 @@ public class TeamLobby {
 
     @Column(name = "facility_id", nullable = false)
     private UUID facilityId;
+    private String facilityName;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "sport_type", length = 20, nullable = false)

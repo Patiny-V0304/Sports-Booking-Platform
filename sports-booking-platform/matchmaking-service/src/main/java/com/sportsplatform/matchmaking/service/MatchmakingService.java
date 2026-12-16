@@ -20,13 +20,17 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import com.sportsplatform.common.security.AccessPolicy;
+import com.sportsplatform.common.security.AccessDeniedException;
 
 @Service
 @RequiredArgsConstructor
 public class MatchmakingService {
+    private static final ZoneId PLAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final TeamLobbyRepository teamLobbyRepository;
     private final LobbyMemberRepository lobbyMemberRepository;
@@ -53,10 +57,17 @@ public class MatchmakingService {
             throw new IllegalStateException("Chỉ đơn đặt sân đã thanh toán cọc (BOOKED) mới được mở phòng");
         }
 
+        if (!Boolean.TRUE.equals(booking.hasMatchmaking()) || booking.sportType() != req.sportType()) {
+            throw new IllegalArgumentException("Đơn phải bật ghép kèo và có cùng môn thể thao");
+        }
+        if (!LocalDateTime.of(booking.playDate(), booking.startTime()).isAfter(LocalDateTime.now(PLAY_ZONE))) {
+            throw new IllegalStateException("Không thể tạo phòng cho trận đấu đã bắt đầu");
+        }
         TeamLobby lobby = TeamLobby.builder()
                 .bookingId(booking.id())
                 .hostId(hostId)
                 .facilityId(booking.facilityId())
+                .facilityName(booking.facilityName())
                 .sportType(req.sportType())
                 .playDate(booking.playDate())
                 .startTime(booking.startTime())
@@ -77,7 +88,7 @@ public class MatchmakingService {
                 .roleInLobby("HOST")
                 .joinStatus("APPROVED")
                 .paymentStatus("PAID")
-                .paidConfirmedAt(LocalDateTime.now())
+                .paidConfirmedAt(LocalDateTime.now(PLAY_ZONE))
                 .build();
         lobbyMemberRepository.save(hostMember);
 
@@ -88,10 +99,26 @@ public class MatchmakingService {
      * 2. Tìm kiếm danh sách phòng ghép kèo đang mở (OPEN)
      */
     public List<TeamLobby> getOpenLobbies(SportTypeEnum sportType) {
-        if (sportType != null) {
-            return teamLobbyRepository.findByStatusAndSportTypeOrderByPlayDateAscStartTimeAsc("OPEN", sportType);
-        }
-        return teamLobbyRepository.findByStatusOrderByPlayDateAscStartTimeAsc("OPEN");
+        List<TeamLobby> lobbies = sportType == null
+                ? teamLobbyRepository.findByStatusOrderByPlayDateAscStartTimeAsc("OPEN")
+                : teamLobbyRepository.findByStatusAndSportTypeOrderByPlayDateAscStartTimeAsc("OPEN", sportType);
+        var now = LocalDateTime.now(PLAY_ZONE);
+        return lobbies.stream().filter(lobby -> LocalDateTime.of(lobby.getPlayDate(), lobby.getStartTime())
+                .isAfter(now)).toList();
+    }
+
+    public List<TeamLobby> getMyLobbies(UUID userId) { return teamLobbyRepository.findMyLobbies(userId); }
+
+    public LobbyMember getMyMembership(UUID userId, UUID lobbyId) {
+        return lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Bạn chưa tham gia phòng này"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<LobbyMember> getMembers(UUID actorId, UUID lobbyId) {
+        TeamLobby lobby = teamLobbyRepository.findById(lobbyId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng"));
+        AccessPolicy.requireOwner(actorId, lobby.getHostId());
+        return lobbyMemberRepository.findByLobbyId(lobbyId);
     }
 
     /**
@@ -99,9 +126,10 @@ public class MatchmakingService {
      */
     @Transactional
     public LobbyMember requestJoinLobby(UUID memberUserId, UUID lobbyId) {
-        TeamLobby lobby = teamLobbyRepository.findById(lobbyId)
+        TeamLobby lobby = teamLobbyRepository.findLockedById(lobbyId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng ghép kèo"));
 
+        requireFutureLobby(lobby);
         if (!"OPEN".equals(lobby.getStatus()) || lobby.getCurrentRecruits() >= lobby.getMaxRecruits()) {
             throw new IllegalStateException("Phòng ghép kèo đã đủ số lượng thành viên cố định (FULL)");
         }
@@ -124,12 +152,11 @@ public class MatchmakingService {
      */
     @Transactional
     public LobbyMember approveOrRejectMember(UUID hostId, UUID lobbyId, UUID memberUserId, String decision) {
-        TeamLobby lobby = teamLobbyRepository.findById(lobbyId)
+        TeamLobby lobby = teamLobbyRepository.findLockedById(lobbyId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng ghép kèo"));
 
-        if (!lobby.getHostId().equals(hostId)) {
-            throw new IllegalStateException("Chỉ Chủ phòng (Host) mới có quyền duyệt thành viên");
-        }
+        AccessPolicy.requireOwner(hostId, lobby.getHostId());
+        requireFutureLobby(lobby);
 
         LobbyMember member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, memberUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy yêu cầu tham gia của người chơi này"));
@@ -139,7 +166,7 @@ public class MatchmakingService {
         }
 
         if ("APPROVED".equalsIgnoreCase(decision)) {
-            if (lobby.getCurrentRecruits() >= lobby.getMaxRecruits()) {
+            if (!"OPEN".equals(lobby.getStatus()) || lobby.getCurrentRecruits() >= lobby.getMaxRecruits()) {
                 throw new IllegalStateException("Phòng đã đủ số lượng người tuyển");
             }
             member.setJoinStatus("APPROVED");
@@ -162,6 +189,8 @@ public class MatchmakingService {
      */
     @Transactional
     public LobbyMember reportTransferredToHost(UUID memberUserId, UUID lobbyId) {
+        TeamLobby lobby = teamLobbyRepository.findLockedById(lobbyId).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng"));
+        requireFutureLobby(lobby);
         LobbyMember member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, memberUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Bạn không phải thành viên của phòng này"));
 
@@ -169,6 +198,9 @@ public class MatchmakingService {
             throw new IllegalStateException("Bạn phải được Chủ phòng duyệt vào đội trước khi báo chuyển khoản");
         }
 
+        if (!"MEMBER".equals(member.getRoleInLobby()) || !"UNPAID".equals(member.getPaymentStatus())) {
+            throw new IllegalStateException("Khoản chia sẻ đã được báo hoặc đã được xác nhận");
+        }
         member.setPaymentStatus("REPORTED_PAID");
         return lobbyMemberRepository.save(member);
     }
@@ -178,18 +210,20 @@ public class MatchmakingService {
      */
     @Transactional
     public LobbyMember confirmPaymentReceived(UUID hostId, UUID lobbyId, UUID memberUserId) {
-        TeamLobby lobby = teamLobbyRepository.findById(lobbyId)
+        TeamLobby lobby = teamLobbyRepository.findLockedById(lobbyId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng ghép kèo"));
 
-        if (!lobby.getHostId().equals(hostId)) {
-            throw new IllegalStateException("Chỉ Chủ phòng mới có quyền xác nhận đã nhận tiền");
-        }
+        AccessPolicy.requireOwner(hostId, lobby.getHostId());
+        requireFutureLobby(lobby);
 
         LobbyMember member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, memberUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thành viên trong phòng"));
 
+        if (!"APPROVED".equals(member.getJoinStatus()) || !"REPORTED_PAID".equals(member.getPaymentStatus())) {
+            throw new IllegalStateException("Thành viên phải được duyệt và đã báo chuyển khoản");
+        }
         member.setPaymentStatus("PAID");
-        member.setPaidConfirmedAt(LocalDateTime.now());
+        member.setPaidConfirmedAt(LocalDateTime.now(PLAY_ZONE));
         return lobbyMemberRepository.save(member);
     }
 
@@ -203,47 +237,51 @@ public class MatchmakingService {
             throw new IllegalStateException("Chỉ được phép gửi đánh giá sau khi trận đấu đã hoàn tất (COMPLETED)");
         }
 
-        // 7a. Nếu có đánh giá chất lượng cụm sân (1-5 sao) -> Gọi sang Facility Service
-        if (req.facilityReview() != null) {
-            facilityClient.submitFacilityReview(booking.facilityId(), new FacilityReviewInternalRequest(
-                    booking.id(),
-                    reviewerId,
-                    req.facilityReview().starRating(),
-                    req.facilityReview().comment()
-            ));
-        }
-
-        // 7b. Nếu có đánh giá ẩn danh thành viên cùng đội
-        if (req.lobbyId() != null && req.anonymousPlayerReviews() != null && !req.anonymousPlayerReviews().isEmpty()) {
-            TeamLobby lobby = teamLobbyRepository.findById(req.lobbyId())
+        TeamLobby lobby = null;
+        if (req.lobbyId() != null) {
+            lobby = teamLobbyRepository.findLockedById(req.lobbyId())
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng ghép kèo"));
+            if (!lobby.getBookingId().equals(booking.id())) throw new IllegalArgumentException("Phòng không thuộc đơn đặt sân này");
+            requireApprovedMember(lobby.getId(), reviewerId);
+        } else AccessPolicy.requireOwner(reviewerId, booking.bookerId());
 
-            String reviewerHash = sha256Hash(lobby.getId() + ":" + reviewerId);
-
+        if (req.facilityReview() != null) AccessPolicy.requireOwner(reviewerId, booking.bookerId());
+        if (req.anonymousPlayerReviews() != null && !req.anonymousPlayerReviews().isEmpty()) {
+            if (lobby == null) throw new IllegalArgumentException("Thiếu mã phòng ghép kèo");
+            String hash = sha256Hash(lobby.getId() + ":" + reviewerId);
+            java.util.Set<UUID> targets = new java.util.HashSet<>();
             for (PostMatchReviewRequest.PlayerReviewItem item : req.anonymousPlayerReviews()) {
-                if (item.targetUserId().equals(reviewerId)) {
-                    throw new IllegalArgumentException("Bạn không thể tự đánh giá chính mình");
+                if (item.targetUserId().equals(reviewerId) || !targets.add(item.targetUserId())) {
+                    throw new IllegalArgumentException("Không được tự đánh giá hoặc gửi trùng thành viên");
                 }
-                if (reviewRepository.existsByLobbyIdAndReviewerHashAndTargetUserId(
-                        lobby.getId(), reviewerHash, item.targetUserId())) {
-                    throw new IllegalStateException("Bạn đã đánh giá thành viên này trong trận đấu rồi");
-                }
-
-                AnonymousPlayerReview review = AnonymousPlayerReview.builder()
-                        .lobby(lobby)
-                        .reviewerHash(reviewerHash)
-                        .targetUserId(item.targetUserId())
-                        .votedSkillLevel(item.votedSkillLevel())
-                        .isNoShow(item.isNoShow())
-                        .build();
-                reviewRepository.save(review);
-
-                // Nếu bị đồng đội gắn cờ Vắng mặt (No-show) -> Trừ 15 điểm uy tín bên Identity Service
-                if (item.isNoShow()) {
-                    identityClient.adjustReliability(item.targetUserId(), -15, "TEAM_NO_SHOW", booking.id());
+                requireApprovedMember(lobby.getId(), item.targetUserId());
+                if (reviewRepository.existsByLobbyIdAndReviewerHashAndTargetUserId(lobby.getId(), hash, item.targetUserId())) {
+                    throw new IllegalStateException("Bạn đã đánh giá thành viên này rồi");
                 }
             }
+            for (PostMatchReviewRequest.PlayerReviewItem item : req.anonymousPlayerReviews()) {
+                reviewRepository.save(AnonymousPlayerReview.builder().lobby(lobby).reviewerHash(hash)
+                        .targetUserId(item.targetUserId()).votedSkillLevel(item.votedSkillLevel()).isNoShow(item.isNoShow()).build());
+                if (item.isNoShow()) identityClient.adjustReliability(item.targetUserId(), -15, "TEAM_NO_SHOW", booking.id());
+            }
         }
+        if (req.facilityReview() != null) {
+            facilityClient.submitFacilityReview(booking.facilityId(), new FacilityReviewInternalRequest(
+                    booking.id(), reviewerId, req.facilityReview().starRating(), req.facilityReview().comment()));
+        }
+    }
+
+    private void requireFutureLobby(TeamLobby lobby) {
+        if (!java.util.Set.of("OPEN", "FULL").contains(lobby.getStatus())
+                || !LocalDateTime.of(lobby.getPlayDate(), lobby.getStartTime()).isAfter(LocalDateTime.now(PLAY_ZONE))) {
+            throw new IllegalStateException("Phòng đã đóng hoặc trận đấu đã bắt đầu");
+        }
+    }
+
+    private void requireApprovedMember(UUID lobbyId, UUID userId) {
+        LobbyMember member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, userId)
+                .orElseThrow(() -> new AccessDeniedException("Người chơi không thuộc phòng"));
+        if (!"APPROVED".equals(member.getJoinStatus())) throw new AccessDeniedException("Người chơi chưa được duyệt vào phòng");
     }
 
     private String sha256Hash(String input) {

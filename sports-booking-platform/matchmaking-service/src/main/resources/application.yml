@@ -4,6 +4,13 @@ server:
 spring:
   application:
     name: matchmaking-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
   datasource:
     url: jdbc:postgresql://localhost:5432/matchmaking_db
     username: postgres
@@ -16,7 +23,6 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
   rabbitmq:
     host: localhost
     port: 5672
@@ -24,6 +30,9 @@ spring:
     password: guest
 
 services:
-  identity-url: http://localhost:8081
-  facility-url: http://localhost:8082
-  booking-url: http://localhost:8083
+  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+  facility-url: ${FACILITY_SERVICE_URL:http://localhost:8082}
+  booking-url: ${BOOKING_SERVICE_URL:http://localhost:8083}
+
+app:
+  internal-key: "${INTERNAL_API_KEY:local-development-internal-key-change-me}"

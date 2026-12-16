@@ -19,7 +19,7 @@ public record CreateLobbyRequest(
         @NotNull(message = "Trình độ yêu cầu không được để trống")
         SkillLevelEnum requiredSkillLevel,
         @NotNull(message = "Số tiền chia sẻ mỗi người không được để trống")
-        BigDecimal shareAmountPerPerson,
+        @jakarta.validation.constraints.PositiveOrZero BigDecimal shareAmountPerPerson,
         @NotBlank(message = "URL mã VietQR của Chủ phòng không được để trống")
         String hostVietqrUrl
 ) {}

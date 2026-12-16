@@ -12,6 +12,8 @@ public record BookingInfoDto(
         UUID facilityId,
         UUID courtId,
         UUID slotId,
+        com.sportsplatform.common.enums.SportTypeEnum sportType,
+        String facilityName,
         LocalDate playDate,
         LocalTime startTime,
         LocalTime endTime,

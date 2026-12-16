@@ -23,6 +23,7 @@ public class LobbyMember {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @JoinColumn(name = "lobby_id", nullable = false)
     private TeamLobby lobby;
 

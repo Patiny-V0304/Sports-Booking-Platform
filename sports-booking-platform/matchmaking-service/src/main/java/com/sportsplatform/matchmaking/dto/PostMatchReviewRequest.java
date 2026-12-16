@@ -11,8 +11,8 @@ import java.util.UUID;
 public record PostMatchReviewRequest(
         @NotNull UUID bookingId,
         UUID lobbyId,
-        FacilityReviewItem facilityReview,
-        List<PlayerReviewItem> anonymousPlayerReviews
+        @jakarta.validation.Valid FacilityReviewItem facilityReview,
+        List<@NotNull @jakarta.validation.Valid PlayerReviewItem> anonymousPlayerReviews
 ) {
     public record FacilityReviewItem(
             @Min(1) @Max(5) int starRating,
