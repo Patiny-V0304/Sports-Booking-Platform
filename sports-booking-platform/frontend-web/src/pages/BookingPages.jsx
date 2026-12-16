@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   MapPin,
   Heart,
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { QrImage } from '../components/PaymentUI';
 import { findVenue, mapLinks } from '../api/venues';
+import { readVenueUrl, venueUrl } from '../api/venue-url';
 import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
 import { bookingAmounts } from '../api/payment-state.js';
 import { checkInUrl } from '../api/check-in.js';
@@ -93,16 +94,27 @@ function calendarWeek(date) {
 }
 
 export function FacilityPage() {
-  const { id } = useParams();
-  const [query] = useSearchParams();
-  const navigate = useNavigate();
+  const { id: key } = useParams();
+  const location = useLocation();
+  const route = readVenueUrl(key, location.search, isDemo);
+  if (!route) {
+    return <div className="container page-body">
+      <EmptyState title="Đường dẫn sân không hợp lệ" description="Hãy chọn lại cụm sân trong danh sách.">
+        <Link className="button primary" to="/tim-san">Tìm sân</Link>
+      </EmptyState>
+    </div>;
+  }
+  if (location.pathname + location.search !== route.url) return <Navigate replace to={route.url} />;
+  return <VenueBooking key={route.id + (route.rescheduleId || '')} {...route} />;
+}
 
-  const requestedDate = query.get('ngay');
-  const rescheduleId = query.get('doi-lich');
-  const [date, setDate] = useState(isDateString(requestedDate) && requestedDate >= today() ? requestedDate : today());
+function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const slotId = suggestedSlot || location.state?.slotId;
   const [weekOffset, setWeekOffset] = useState(() => calendarWeek(date));
+  useEffect(() => setWeekOffset(calendarWeek(date)), [date]);
   const [tab, setTab] = useState('booking');
-  const [slotId, setSlotId] = useState(() => !rescheduleId && date === requestedDate ? query.get('ca') : null);
   const [court, setCourt] = useState('');
   const [contactName, setContactName] = useState(null);
   const [contactPhone, setContactPhone] = useState('');
@@ -113,26 +125,30 @@ export function FacilityPage() {
 
   const { user, openAuth, favorites, toggleFavorite, notify, refresh, version } = useApp();
 
-  const resource = useLoad(async () => {
-    const [facility, slots] = await Promise.all([api.facility(id), api.slots(id, date)]);
-    return { facility: isDemo ? facility : enrichFacility(facility, slots), slots };
-  }, [id, date, version]);
+  const facility = useLoad(() => api.facility(id), [id, version]);
+  const schedule = useLoad(async () => ({ date, slots: await api.slots(id, date) }), [id, date, version]);
+  // Never show or submit slots from the last day while the new request starts.
+  const slots = schedule.data?.date === date ? schedule.data.slots : [];
+  const loadingSlots = schedule.loading || schedule.data?.date !== date;
 
   function chooseDate(day) {
     if (!isDateString(day) || day < today() || day === date) return;
-    setSlotId(null);
-    setDate(day);
-    setWeekOffset(calendarWeek(day));
+    navigate(venueUrl(id, { date: day, rescheduleId }));
   }
 
-  const selected = resource.data?.slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
-  const courts = [...new Set((resource.data?.slots || []).map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  function setSlotId(nextId) {
+    // A manual selection replaces any chat suggestion without exposing the slot in the URL.
+    navigate(venueUrl(id, { date, rescheduleId }), { replace: true, state: { slotId: nextId } });
+  }
+
+  const selected = slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
+  const courts = [...new Set(slots.map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
-  const courtSlots = (resource.data?.slots || []).filter(s => !activeCourt || s.courtName === activeCourt);
+  const courtSlots = slots.filter(s => !activeCourt || s.courtName === activeCourt);
 
   async function shareLink() {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(new URL(venueUrl(id, { date }), window.location.origin).href);
       notify('Đã sao chép đường dẫn cụm sân.');
     } catch {
       notify('Không thể tự sao chép đường dẫn trên trình duyệt này.', true);
@@ -145,7 +161,7 @@ export function FacilityPage() {
     setBusy(true);
     try {
       if (rescheduleId) {
-        await api.reschedule(rescheduleId, selected.slotId, resource.data.facility, date);
+        await api.reschedule(rescheduleId, selected.slotId, f, date);
         refresh();
         notify('Đã đổi sang khung giờ mới thành công!');
         navigate('/lich-dat');
@@ -160,31 +176,30 @@ export function FacilityPage() {
             note: note.trim(),
           },
           user,
-          resource.data.facility,
+          f,
           date
         );
-        setSlotId(null);
         refresh();
         notify('Đã gửi yêu cầu giữ sân 0đ. Chủ sân sẽ gọi điện xác nhận.');
         navigate('/lich-dat');
       }
     } catch (e) {
       notify(e.message, true);
-      resource.reload();
+      schedule.reload();
       setSlotId(null);
     } finally {
       setBusy(false);
     }
   }
 
-  if (resource.loading && !resource.data) {
+  if (facility.loading) {
     return <div className="container page-body"><Loading /></div>;
   }
-  if (resource.error) {
-    return <div className="container page-body"><ErrorState message={resource.error} retry={resource.reload} /></div>;
+  if (facility.error) {
+    return <div className="container page-body"><ErrorState message={facility.error} retry={facility.reload} /></div>;
   }
 
-  const { facility: f, slots } = resource.data;
+  const f = isDemo ? facility.data : enrichFacility(facility.data, slots);
   const venue = findVenue(f.id);
   const availablePrices = slots.filter(s => s.status === 'AVAILABLE').map(s => Number(s.price));
   const pricingRows = summarizePricing(slots, f.sports);
@@ -320,7 +335,7 @@ export function FacilityPage() {
                   onPick={name => { setCourt(name); setSlotId(null); }} />}
 
                 {/* Sub-court Number Plates */}
-                {slotId && !selected && <p className="notice" role="status">Ca được gợi ý không còn trống. Bạn chọn ca khác nhé.</p>}
+                {!loadingSlots && slotId && !selected && <p className="notice" role="status">Ca được gợi ý không còn trống. Bạn chọn ca khác nhé.</p>}
                 {courts.length > 0 && (
                   <div className="subcourt-group" role="group" aria-label="Chọn sân con">
                     {courts.map((c, idx) => {
@@ -402,7 +417,9 @@ export function FacilityPage() {
                 </div>
 
                 {/* Time-Slot Matrix */}
-                {resource.loading ? (
+                {schedule.error ? (
+                  <ErrorState message={schedule.error} retry={schedule.reload} />
+                ) : loadingSlots ? (
                   <Loading />
                 ) : !courtSlots.length ? (
                   <EmptyState
@@ -649,7 +666,7 @@ export function FacilityPage() {
                 form={rescheduleId ? undefined : 'booking-request'}
                 className="button primary next-btn"
                 onClick={rescheduleId ? book : undefined}
-                disabled={!selected || busy || resource.loading}
+                disabled={!selected || busy || loadingSlots}
               >
                 {busy && <LoaderCircle className="spin" size={16} />}
                 <span>{!user ? 'Đăng nhập để đặt' : rescheduleId ? 'Xác nhận đổi giờ' : 'Gửi yêu cầu 0đ'}</span>
@@ -821,7 +838,7 @@ export function BookingsPage() {
                     </button>
                   )}
                   {b.status === 'BOOKED' && cancelPreview(b).canRescheduleInstead && (
-                    <Link className="button secondary compact" to={`/san/${b.facilityId}?doi-lich=${b.id}`}>
+                    <Link className="button secondary compact" to={venueUrl(b.facilityId, { rescheduleId: b.id })}>
                       Đổi khung giờ
                     </Link>
                   )}

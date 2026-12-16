@@ -1,4 +1,5 @@
 import { addDays, dateLabel, DISTRICTS, filterFacilities, isDateString, money, normalizeText, SPORTS, timeLabel, today } from './domain.js';
+import { venueUrl } from './venue-url.js';
 
 const tickets = { to: '/lich-dat', label: 'Xem lịch đặt' };
 const catalog = { to: '/tim-san', label: 'Tìm sân' };
@@ -127,7 +128,7 @@ async function search(intent, previous, facilities, signal) {
       return [{
         name: f.name,
         detail: [slot.courtName, timeLabel(slot.startTime) + '–' + timeLabel(slot.endTime), money(slot.price)].join(' · '),
-        to: '/san/' + encodeURIComponent(f.id) + '?' + new URLSearchParams({ ngay: filters.date, ca: slot.slotId }),
+        to: venueUrl(f.id, { date: filters.date, slotId: slot.slotId }),
       }];
     });
     const result = matches.length ? 'Có ' + matches.length + ' cụm sân còn chỗ. Chọn một ca để kiểm tra lại trước khi đặt.' : 'Chưa có ca trống phù hợp. Bạn có thể đổi ngày, giờ hoặc ngân sách.';

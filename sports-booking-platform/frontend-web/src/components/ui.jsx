@@ -3,6 +3,7 @@ import { X, Search, LoaderCircle, AlertCircle, MapPin, Star, Heart, CircleCheck,
 import { Link } from 'react-router-dom';
 import { addDays, money, SPORTS, today } from '../api/domain';
 import { mapLinks } from '../api/venues';
+import { venueUrl } from '../api/venue-url';
 
 export function SportIcon({ type = 'PICKLEBALL', size = 22, ...props }) {
   return (
@@ -124,7 +125,7 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
   return (
     <article className="court-card">
       <div className="court-thumb">
-        <Link to={`/san/${f.id}?ngay=${date}`} aria-label={`Xem chi tiết ${f.name}`}>
+        <Link to={venueUrl(f.id, { date })} aria-label={`Xem chi tiết ${f.name}`}>
           <img
             src={f.image || '/images/hero-court.jpg'}
             alt={`Ảnh minh họa ${f.name}`}
@@ -152,7 +153,7 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
       <div className="field-body">
         <div className="field-top-row">
           <h3 className="field-name">
-            <Link to={`/san/${f.id}?ngay=${date}`}>{f.name}</Link>
+            <Link to={venueUrl(f.id, { date })}>{f.name}</Link>
           </h3>
           {Number(f.ratingAvg) > 0 && <span className="rating-pill">
             <Star size={12} fill="currentColor" />
@@ -185,7 +186,7 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
               )}
             </div>
           </div>
-          <Link className="button primary field-cta" to={`/san/${f.id}?ngay=${suggestTomorrow ? addDays(date, 1) : date}`}>
+          <Link className="button primary field-cta" to={venueUrl(f.id, { date: suggestTomorrow ? addDays(date, 1) : date })}>
             {suggestTomorrow ? 'Lịch ngày mai' : 'Xem lịch'} <ArrowUpRight size={15} />
           </Link>
         </div>

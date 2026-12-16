@@ -19,6 +19,7 @@ import BankReviewPanel from '../components/BankReviewPanel';
 import OwnerBookingAction from '../components/OwnerBookingAction';
 import { bookingAmounts, ownerActionAvailable } from '../api/payment-state.js';
 import { api, isDemo, request } from '../api/client';
+import { venueUrl } from '../api/venue-url';
 import { demoUser, demoFacilities } from '../api/demo';
 import { SPORTS, LEVELS, STATUS, today, addDays, dateLabel, money, timeLabel } from '../api/domain';
 import { useApp } from '../context';
@@ -350,7 +351,7 @@ export function ManagementPage() {
               </label>
 
               <div className="inline-actions">
-                {current?.status === 'ACTIVE' && <Link className="button secondary compact" to={`/san/${facilityId}`}>Sơ đồ, giá &amp; vị trí</Link>}
+                {current?.status === 'ACTIVE' && <Link className="button secondary compact" to={venueUrl(facilityId)}>Sơ đồ, giá &amp; vị trí</Link>}
                 <button
                   type="button"
                   className="button secondary compact"

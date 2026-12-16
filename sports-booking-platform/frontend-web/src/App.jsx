@@ -265,7 +265,7 @@ export default function App() {
             <Route path="/" element={<Explorer />} />
             <Route path="/tim-san" element={<Explorer catalogMode />} />
             <Route path="/yeu-thich" element={<Explorer savedOnly />} />
-            <Route path="/san/:id" element={<FacilityPage key={location.pathname + location.search} />} />
+            <Route path="/san/:id" element={<FacilityPage />} />
             <Route path="/lich-dat" element={<BookingsPage />} />
             <Route path="/dong-doi" element={<Community />} />
             <Route path="/quan-ly" element={<ManagementPage />} />
