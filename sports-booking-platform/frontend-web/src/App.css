@@ -2897,6 +2897,12 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
 }
 @media (max-width: 560px) {
   .container, .container-narrow, .header-inner, .page-body { padding-inline: 16px; }
+  .header-inner, .header-inner .brand, .nav-actions { gap: 6px; }
+  .header-inner .brand-word small, .header-inner .user-chip > svg { display: none; }
+  .header-inner .brand-title { font-size: 1.08rem; }
+  .header-inner .brand-mark { width: 34px; height: 34px; }
+  .header-inner .user-chip { padding: 3px; }
+  .nav-actions .button.compact { padding-inline: 9px; }
   .sport-tile-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .court-grid { grid-template-columns: minmax(0, 1fr); }
   .features-grid { grid-template-columns: minmax(0, 1fr); }
@@ -2909,6 +2915,9 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
   .community-spotlight { padding: 24px 20px; }
   .modal-inner { padding: 22px 18px; }
   .user-chip .user-chip-text { display: none; }
+}
+@media (max-width: 410px) {
+  .header-inner .brand-mark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
