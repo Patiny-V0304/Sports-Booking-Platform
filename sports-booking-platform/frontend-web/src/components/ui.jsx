@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { X, Search, LoaderCircle, AlertCircle, MapPin, Star, Heart, CircleCheck, Clock3, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { money, SPORTS } from '../api/domain';
+import { mapLinks } from '../api/venues';
 
 export function SportIcon({ type = 'PICKLEBALL', size = 22, ...props }) {
   return (
@@ -158,15 +159,16 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
           <h3 className="field-name">
             <Link to={`/san/${f.id}?ngay=${date}`}>{f.name}</Link>
           </h3>
-          <span className="rating-pill" title={`${f.reviews || 0} đánh giá`}>
+          {Number(f.ratingAvg) > 0 && <span className="rating-pill">
             <Star size={12} fill="currentColor" />
-            {Number(f.ratingAvg || 0).toFixed(1)}
-          </span>
+            {Number(f.ratingAvg).toFixed(1)}
+          </span>}
         </div>
 
         <p className="field-loc">
           <MapPin size={14} />
-          <span>{f.address.replace(', TP. Hồ Chí Minh', '')}</span>
+          <a href={mapLinks(f).search} target="_blank" rel="noopener noreferrer"
+            aria-label={`Xem ${f.name} trên Google Maps`}>{f.address.replace(', TP. Hồ Chí Minh', '')}</a>
         </p>
 
         <div className="field-tags">

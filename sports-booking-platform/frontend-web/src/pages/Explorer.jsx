@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
-  MapPin,
   SlidersHorizontal,
   LayoutGrid,
   Map,
@@ -19,6 +18,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useApp } from '../context';
+import { VenueMap } from '../components/VenueDetails';
+import { findVenue } from '../api/venues';
 import { api } from '../api/client';
 import { today, dateLabel, timeLabel, money, SPORTS, LEVELS, filterFacilities, isDateString, DISTRICTS as districts } from '../api/domain';
 import { CourtCard, SportIcon, Modal, useLoad, Loading, ErrorState, EmptyState } from '../components/ui';
@@ -78,6 +79,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
   const [showcaseSport, setShowcaseSport] = useState('BADMINTON');
   const [sort, setSort] = useState('rating');
   const [view, setView] = useState('grid');
+  const [mappedId, setMappedId] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
@@ -107,6 +109,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
       : Number(b.ratingAvg || 0) - Number(a.ratingAvg || 0)
   );
 
+  const mapped = results.find(f => f.id === mappedId) || results[0];
   const rated = allFacilities.filter(f => Number(f.ratingAvg) > 0);
   const avgRating = rated.length && (rated.reduce((sum, f) => sum + Number(f.ratingAvg), 0) / rated.length).toFixed(1);
   const advancedCount = [filters.indoor, filters.topRated].filter(Boolean).length;
@@ -589,27 +592,15 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
           ) : (
             <>
               {(catalogMode || savedOnly) && view === 'map' && (
-                <div className="map-panel">
-                  <iframe
-                    title="Bản đồ vị trí các cụm sân thể thao"
-                    loading="lazy"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=106.63%2C10.75%2C106.75%2C10.83&layer=mapnik&marker=${results[0].latitude}%2C${results[0].longitude}`}
-                  />
-                  <div className="map-panel-bar">
-                    <span>
-                      <MapPin size={17} />
-                      Tâm bản đồ: <strong>{results[0].name}</strong> — {results[0].address}
-                    </span>
-                    <a
-                      className="text-button"
-                      href={`https://www.google.com/maps/search/?api=1&query=${results[0].latitude},${results[0].longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Mở Google Maps
-                    </a>
-                  </div>
-                </div>
+                <section className="bk-card catalog-map">
+                  <label>Chọn sân trên bản đồ
+                    <select aria-label="Chọn sân trên bản đồ" value={mapped.id} onChange={event => setMappedId(event.target.value)}>
+                      {results.map(f => <option value={f.id} key={f.id}>{f.name}</option>)}
+                    </select>
+                  </label>
+                  <VenueMap facility={mapped} venue={findVenue(mapped.id)} />
+                  <Link className="button secondary compact" to={`/san/${mapped.id}?ngay=${filters.date}`}>Xem sơ đồ &amp; giờ trống</Link>
+                </section>
               )}
 
               <div className="court-grid">
