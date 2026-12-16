@@ -17,6 +17,7 @@ try {
   for (const path of ['/', '/tim-san', '/lich-dat', '/dong-doi', '/yeu-thich', '/san/demo-1', '/quan-ly', '/tai-khoan', '/check-in?token=QR-test']) {
     const html = renderToString(createElement(MemoryRouter, { initialEntries: [path] }, createElement(App)));
     if (!html.includes('main-content')) throw new Error(`Missing application shell at ${path}`);
+    if (!html.includes('Hỏi trợ lý Sân Nhà')) throw new Error(`Missing visitor assistant at ${path}`);
     console.log(`Render OK ${path}`);
   }
   for (const role of ['PLAYER', 'FACILITY_MANAGER', 'ADMIN']) {

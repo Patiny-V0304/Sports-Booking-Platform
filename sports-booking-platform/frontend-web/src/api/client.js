@@ -4,6 +4,15 @@ import { createBookingApi } from './booking-api.js';
 export const isDemo = import.meta.env.VITE_DATA_MODE === 'demo';
 const BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const request = createRequest({ base: BASE });
+export async function interpretQuestion(message, previousTopic, signal) {
+  const response = await fetch(`${BASE}/support/chat`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    credentials: 'omit', referrerPolicy: 'no-referrer',
+    body: JSON.stringify({ message, previousTopic }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+  });
+  return response.ok ? (await response.json()).data : null;
+}
 const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) });
 const params = data => new URLSearchParams(data).toString();
 export function enrichFacility(f, slots) {
@@ -14,9 +23,9 @@ export function enrichFacility(f, slots) {
 }
 const live = {
   ...createBookingApi(request),
-  facilities: async ({ date, lat = 10.8018, lng = 106.7144, radiusKm = 10 }) => {
-    const facilities = await request(`/facilities/nearby?${params({ lat, lng, radiusKm })}`);
-    return Promise.all(facilities.map(async f => enrichFacility(f, await request(`/facilities/${f.id}/slots?playDate=${date}`))));
+  facilities: async ({ date, lat = 10.8018, lng = 106.7144, radiusKm = 10, signal }) => {
+    const facilities = await request(`/facilities/nearby?${params({ lat, lng, radiusKm })}`, { signal });
+    return Promise.all(facilities.map(async f => enrichFacility(f, await request(`/facilities/${f.id}/slots?playDate=${date}`, { signal }))));
   },
   facility: async id => request(`/facilities/${id}`),
   slots: (id, day) => request(`/facilities/${id}/slots?playDate=${day}`),

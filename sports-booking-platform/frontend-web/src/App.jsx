@@ -28,6 +28,7 @@ import { FacilityPage, BookingsPage } from './pages/BookingPages';
 import Community from './pages/Community';
 import { PaymentModal } from './components/PaymentUI';
 import PaymentReminders from './components/PaymentReminders';
+import SupportChat from './components/SupportChat';
 import CheckInPage from './pages/CheckInPage';
 import { ProfilePage, ManagementPage } from './pages/AccountPages';
 
@@ -278,7 +279,7 @@ export default function App() {
             <Route path="/" element={<Explorer />} />
             <Route path="/tim-san" element={<Explorer catalogMode />} />
             <Route path="/yeu-thich" element={<Explorer savedOnly />} />
-            <Route path="/san/:id" element={<FacilityPage />} />
+            <Route path="/san/:id" element={<FacilityPage key={location.pathname + location.search} />} />
             <Route path="/lich-dat" element={<BookingsPage />} />
             <Route path="/dong-doi" element={<Community />} />
             <Route path="/quan-ly" element={<ManagementPage />} />
@@ -340,6 +341,7 @@ export default function App() {
         </footer>
       </div>
 
+      <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation} />
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
       {helpOpen && (
         <Modal title="Quy chế đặt sân & hoàn cọc 40.000đ" onClose={() => setHelpOpen(false)}>

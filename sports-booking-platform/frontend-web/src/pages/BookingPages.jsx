@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   MapPin,
@@ -86,6 +86,10 @@ function summarizePricing(slots, sports = []) {
   });
 }
 
+function calendarWeek(date) {
+  return Math.max(0, Math.floor((Date.parse(date) - Date.parse(today())) / (7 * 86400000)));
+}
+
 export function FacilityPage() {
   const { id } = useParams();
   const [query] = useSearchParams();
@@ -94,9 +98,9 @@ export function FacilityPage() {
   const requestedDate = query.get('ngay');
   const rescheduleId = query.get('doi-lich');
   const [date, setDate] = useState(isDateString(requestedDate) && requestedDate >= today() ? requestedDate : today());
-  const [weekOffset, setWeekOffset] = useState(0);
+  const [weekOffset, setWeekOffset] = useState(() => calendarWeek(date));
   const [tab, setTab] = useState('booking');
-  const [selected, setSelected] = useState(null);
+  const [slotId, setSlotId] = useState(() => !rescheduleId && date === requestedDate ? query.get('ca') : null);
   const [court, setCourt] = useState('');
   const [contactName, setContactName] = useState(null);
   const [contactPhone, setContactPhone] = useState('');
@@ -112,12 +116,16 @@ export function FacilityPage() {
     return { facility: isDemo ? facility : enrichFacility(facility, slots), slots };
   }, [id, date, version]);
 
-  useEffect(() => {
-    setSelected(null);
-  }, [id, date]);
+  function chooseDate(day) {
+    if (!isDateString(day) || day < today() || day === date) return;
+    setSlotId(null);
+    setDate(day);
+    setWeekOffset(calendarWeek(day));
+  }
 
+  const selected = resource.data?.slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
   const courts = [...new Set((resource.data?.slots || []).map(s => s.courtName))];
-  const activeCourt = courts.includes(court) ? court : courts[0] || '';
+  const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
   const courtSlots = (resource.data?.slots || []).filter(s => !activeCourt || s.courtName === activeCourt);
 
   async function shareLink() {
@@ -153,7 +161,7 @@ export function FacilityPage() {
           resource.data.facility,
           date
         );
-        setSelected(null);
+        setSlotId(null);
         refresh();
         notify('Đã gửi yêu cầu giữ sân 0đ. Chủ sân sẽ gọi điện xác nhận.');
         navigate('/lich-dat');
@@ -161,7 +169,7 @@ export function FacilityPage() {
     } catch (e) {
       notify(e.message, true);
       resource.reload();
-      setSelected(null);
+      setSlotId(null);
     } finally {
       setBusy(false);
     }
@@ -308,6 +316,7 @@ export function FacilityPage() {
                 <p className="bk-card-sub">Chọn bảng sân con, lướt ngày thi đấu và chạm vào ô giờ còn trống để điền vào cuống vé bên phải.</p>
 
                 {/* Sub-court Number Plates */}
+                {slotId && !selected && <p className="notice" role="status">Ca được gợi ý không còn trống. Bạn chọn ca khác nhé.</p>}
                 {courts.length > 0 && (
                   <div className="subcourt-group" role="group" aria-label="Chọn sân con">
                     {courts.map((c, idx) => {
@@ -318,7 +327,7 @@ export function FacilityPage() {
                           type="button"
                           aria-pressed={isActive}
                           className={`subcourt-pill ${isActive ? 'active' : ''}`}
-                          onClick={() => { setCourt(c); setSelected(null); }}
+                          onClick={() => { setCourt(c); setSlotId(null); }}
                         >
                           {isActive ? <Check size={14} /> : <span className="mono">{String(idx + 1).padStart(2, '0')}</span>}
                           <span>{c}</span>
@@ -348,7 +357,7 @@ export function FacilityPage() {
                           key={day}
                           type="button"
                           className={`date-card ${info.isSat ? 'sat' : ''} ${info.isSun ? 'sun' : ''} ${isActive ? 'active' : ''}`}
-                          onClick={() => setDate(day)}
+                          onClick={() => chooseDate(day)}
                         >
                           <span>{info.short}</span>
                           <strong>{info.num}</strong>
@@ -380,7 +389,7 @@ export function FacilityPage() {
                       type="date"
                       min={today()}
                       value={date}
-                      onChange={e => { if (e.target.value) setDate(e.target.value); }}
+                      onChange={e => chooseDate(e.target.value)}
                     />
                   </label>
                 </div>
@@ -407,7 +416,7 @@ export function FacilityPage() {
                             className={`slot-btn ${isSelected ? 'selected' : ''} ${isLocked ? 'locked' : ''}`}
                             disabled={!isAvailable}
                             aria-pressed={isSelected}
-                            onClick={() => setSelected(s)}
+                            onClick={() => { setCourt(s.courtName); setSlotId(s.slotId); }}
                           >
                             <strong>{timeLabel(s.startTime)}–{timeLabel(s.endTime)}</strong>
                             <span>

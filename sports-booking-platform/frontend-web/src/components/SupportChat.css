@@ -1,0 +1,126 @@
+.support-launch, .support-chat button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  min-width: 36px;
+  min-height: 36px;
+}
+.support-launch {
+  position: fixed;
+  right: 24px;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 980;
+  gap: 9px;
+  padding: 12px 18px;
+  color: white;
+  background: var(--cobalt);
+  border: 2px solid var(--ink);
+  border-radius: 28px;
+  font-size: .87rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-tactile-sm);
+}
+.support-launch:hover, .support-chat form button:hover { background: var(--cobalt-dark); }
+.support-chat {
+  position: fixed;
+  inset: auto 22px max(22px, env(safe-area-inset-bottom)) auto;
+  padding: 0;
+  margin: 0;
+  width: min(396px, calc(100vw - 44px));
+  max-width: none;
+  max-height: none;
+  background: var(--bg);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 22px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.support-chat::backdrop { background: rgba(21,24,33,.25); }
+.support-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: min(575px, calc(100dvh - 54px));
+}
+.support-panel header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 13px;
+  background: var(--club-dark);
+  color: white;
+}
+.support-mark {
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--primary);
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  margin-right: 6px;
+}
+.support-panel header div { flex: 1; }
+.support-panel header h2 { margin: 0; font-size: 1.09rem; color: white; }
+.support-panel header small { font-size: .72rem; color: var(--cobalt-100); }
+.support-panel header button:hover { background: var(--club-soft); }
+.support-log {
+  padding: 18px 15px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: .87rem;
+  line-height: 1.56;
+  overflow-wrap: anywhere;
+}
+.support-question, .support-reply {
+  width: fit-content;
+  max-width: 96%;
+  padding: 11px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--pure-white);
+  border: 1px solid var(--line);
+  white-space: pre-line;
+}
+.support-question {
+  margin: 16px 0 9px auto;
+  color: white;
+  background: var(--cobalt);
+  border-color: transparent;
+  border-radius: 16px 16px 4px;
+}
+.support-prompts { display: grid; gap: 8px; margin-top: 16px; }
+.support-prompts button, .support-match, .support-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cobalt-dark);
+  font-size: .8rem;
+  font-weight: 700;
+  text-align: left;
+}
+.support-prompts button, .support-match {
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--white);
+  border: 1px solid var(--cobalt-100);
+  border-radius: 12px;
+}
+.support-prompts button:hover, .support-match:hover { background: var(--cobalt-50); }
+.support-match, .support-link { margin-top: 10px; }
+.support-match span { flex: 1; }
+.support-match small { display: block; font-weight: 500; color: var(--ink-soft); font-size: .76rem; }
+.support-link:hover { text-decoration: underline; }
+.support-chat form { padding: 12px 14px; background: var(--white); border-top: 1px solid var(--line); }
+.support-chat form div { display: flex; align-items: center; gap: 8px; }
+.support-chat form input { min-width: 0; flex: 1; padding: 10px 12px; font-size: 16px; border: 1px solid var(--line-strong); border-radius: 12px; }
+.support-chat form button { background: var(--cobalt); color: white; width: 44px; height: 44px; border-radius: 13px; }
+.support-chat form small, .support-source { display: block; margin-top: 8px; font-size: .7rem; color: var(--ink-soft); line-height: 1.4; }
+@media (max-width: 720px) {
+  .support-launch { right: 14px; bottom: max(16px, env(safe-area-inset-bottom)); width: 48px; height: 48px; padding: 0; }
+  .support-launch span { display: none; }
+  .support-chat { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); }
+  .support-panel { height: min(610px, calc(100dvh - 26px - env(safe-area-inset-bottom))); }
+}
