@@ -1,0 +1,65 @@
+{
+  "hours": [7, 17, 19, 22],
+  "venues": [
+    {
+      "id": "demo-1", "liveId": "20000000-0000-4000-8000-000000000001", "slug": "ky-hoa", "owner": "owner01",
+      "name": "Sân cầu lông Kỳ Hòa", "address": "238 Đường 3 Tháng 2, Quận 10, TP. Hồ Chí Minh",
+      "latitude": 10.77286, "longitude": 106.67427, "isOutdoor": false,
+      "note": "Khuôn viên khách sạn Kỳ Hòa",
+      "source": "https://shopvnb.com/danh-sach-san-cau-long-quan-10.html",
+      "geo": "https://mapcarta.com/vi/W263444621",
+      "sports": ["BADMINTON"], "count": 8, "image": "/images/badminton.jpg",
+      "weekday": [120000, 200000, 150000], "weekend": [150000, 250000, 180000]
+    },
+    {
+      "id": "demo-2", "liveId": "20000000-0000-4000-8000-000000000002", "slug": "ong-dia", "owner": "owner03",
+      "name": "Ông Địa Pickleball Club", "address": "93 Nguyễn Hoàng, An Phú, TP. Thủ Đức, TP. Hồ Chí Minh",
+      "latitude": 10.795898, "longitude": 106.745768, "isOutdoor": true,
+      "note": "Cụm sân trên đường Nguyễn Hoàng",
+      "source": "https://courts.thepicklebase.com/vn/vietnam/thu-duc/ong-dia-pickleball",
+      "geo": "https://mapcarta.com/vi/N12497875023",
+      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball.jpg",
+      "weekday": [180000, 250000, 210000], "weekend": [220000, 300000, 250000]
+    },
+    {
+      "id": "demo-3", "liveId": "20000000-0000-4000-8000-000000000003", "slug": "hoa-lu", "owner": "owner04",
+      "name": "CLB bóng bàn Hoa Lư", "address": "2 Đinh Tiên Hoàng, Quận 1, TP. Hồ Chí Minh",
+      "latitude": 10.78791, "longitude": 106.70162, "isOutdoor": false,
+      "note": "Lầu 2, bên trong sân vận động Hoa Lư",
+      "source": "https://clbbongbanhoalu.com/",
+      "geo": "https://mapcarta.com/vi/W165567733",
+      "sports": ["TABLE_TENNIS"], "count": 6, "image": "/images/table-tennis.svg",
+      "weekday": [80000, 110000, 90000], "weekend": [90000, 130000, 110000]
+    },
+    {
+      "id": "demo-4", "liveId": "20000000-0000-4000-8000-000000000004", "slug": "phu-tho", "owner": "owner05",
+      "name": "Sân cầu lông Phú Thọ", "address": "1 Lữ Gia, Quận 11, TP. Hồ Chí Minh",
+      "latitude": 10.769403, "longitude": 106.657804, "isOutdoor": false,
+      "note": "Lầu 1, Nhà thi đấu TDTT Phú Thọ",
+      "source": "https://tuanviet.vn/danh-sach-san-cau-long-quan-11",
+      "geo": "https://streetdb.vn/spots/nha-thi-dau-phu-tho",
+      "sports": ["BADMINTON"], "count": 4, "image": "/images/badminton.jpg",
+      "weekday": [100000, 120000, 110000], "weekend": [110000, 120000, 115000]
+    },
+    {
+      "id": "demo-5", "liveId": "20000000-0000-4000-8000-000000000005", "slug": "pickleball-426", "owner": "owner02",
+      "name": "Pickleball 426", "address": "16/15 Bình Lợi, Bình Thạnh, TP. Hồ Chí Minh",
+      "latitude": 10.82675, "longitude": 106.70767, "isOutdoor": true,
+      "note": "Cụm sân trong hẻm 16 Bình Lợi",
+      "source": "https://pickleballplus.vn/san-tap/237",
+      "geo": "https://mapcarta.com/vi/W1350606729",
+      "sports": ["PICKLEBALL"], "count": 4, "image": "/images/hero-court.jpg",
+      "weekday": [150000, 210000, 180000], "weekend": [180000, 250000, 210000]
+    },
+    {
+      "id": "demo-6", "liveId": "20000000-0000-4000-8000-000000000006", "slug": "botanica", "owner": "owner06",
+      "name": "CLB bóng bàn Botanica Premier", "address": "108 Hồng Hà, Tân Bình, TP. Hồ Chí Minh",
+      "latitude": 10.81156, "longitude": 106.6695, "isOutdoor": false,
+      "note": "Khu chung cư Botanica Premier",
+      "source": "https://bongbantphcm.vn/clb-hoi-vien",
+      "geo": "https://mapcarta.com/vi/W621721318",
+      "sports": ["TABLE_TENNIS"], "count": 8, "image": "/images/table-tennis.svg",
+      "weekday": [60000, 85000, 70000], "weekend": [70000, 100000, 80000]
+    }
+  ]
+}

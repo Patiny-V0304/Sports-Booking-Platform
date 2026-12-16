@@ -62,6 +62,52 @@ def login(email):
     return request("/auth/login", method="POST", body={"phoneOrEmail": email, "password": "SanNha@123456"})["accessToken"]
 
 
+def seed_venues():
+    catalog = json.loads((ROOT / "frontend-web/src/api/venues.json").read_text(encoding="utf-8"))
+    hours = catalog["hours"]
+    owners = dict(row.split("|") for row in sql("identity_db", """
+        SELECT email, id FROM users WHERE role = 'FACILITY_MANAGER' AND status = 'ACTIVE'
+        AND email ~ '^owner0[1-6]@sannha[.]test$';
+    """).splitlines())
+    plans = []
+    for venue in catalog["venues"]:
+        sport = venue["sports"][0]
+        prefix = "Bàn" if sport == "TABLE_TENNIS" else "Sân"
+        fid = uuid.UUID(venue["liveId"])
+        rates = [{"first_hour": start, "last_hour": end,
+                  "weekday": venue["weekday"][i], "weekend": venue["weekend"][i]}
+                 for i, (start, end) in enumerate(zip(hours, hours[1:]))]
+        plans.append({
+            "id": str(fid), "manager": owners[venue["owner"] + "@sannha.test"],
+            "name": venue["name"], "address": venue["address"], "sport": sport,
+            "lat": venue["latitude"], "lng": venue["longitude"], "outdoor": venue["isOutdoor"],
+            "courts": [{"id": str(uuid.uuid5(fid, f"A{n}")), "name": f"{prefix} A{n}"}
+                       for n in range(1, venue["count"] + 1)],
+            "rates": rates,
+        })
+    template = (ROOT / "scripts/seed-venues.sql").read_text(encoding="utf-8")
+    sql("facility_db", template.replace("__VENUES__", json.dumps(plans).replace("'", "''")))
+    today = datetime.now(TZ).date()
+    for venue, plan in zip(catalog["venues"], plans):
+        owner = venue["owner"]
+        managed = request("/facilities/mine", login(owner + "@sannha.test"))
+        check(owner + " manages the correct venue", any(f["id"] == plan["id"] for f in managed))
+        public = request(f"/facilities/{plan['id']}")
+        check(owner + " public map location", all(public[field] == venue[field]
+              for field in ("name", "address", "latitude", "longitude")))
+        court_ids = {court["id"] for court in plan["courts"]}
+        for weekday in (0, 5):
+            date = today + timedelta(days=(weekday - today.weekday()) % 7 or 7)
+            slots = request(f"/facilities/{plan['id']}/slots?playDate={date}")
+            expected = {(court["name"], hour): rate["weekend" if weekday == 5 else "weekday"]
+                        for rate in plan["rates"] for court in plan["courts"]
+                        for hour in range(rate["first_hour"], rate["last_hour"])}
+            listed = [s for s in slots if s["courtId"] in court_ids]
+            actual = {(s["courtName"], int(s["startTime"][:2])): s["price"] for s in listed}
+            check(f"{owner} court names and prices on {date}",
+                  len(listed) == len(expected) and expected == actual)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed-only", action="store_true")
@@ -93,6 +139,7 @@ def main():
         raise RuntimeError("Unexpected simulation JWT algorithm")
     expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
+    seed_venues()
     facilities = request("/facilities/mine", owner)
     facility = next((item for item in facilities if item["name"] == "San mo phong thanh toan"), None)
     if facility is None:

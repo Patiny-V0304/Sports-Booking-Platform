@@ -25,7 +25,9 @@ const live = {
   ...createBookingApi(request),
   facilities: async ({ date, lat = 10.8018, lng = 106.7144, radiusKm = 10, signal }) => {
     const facilities = await request(`/facilities/nearby?${params({ lat, lng, radiusKm })}`, { signal });
-    return Promise.all(facilities.map(async f => enrichFacility(f, await request(`/facilities/${f.id}/slots?playDate=${date}`, { signal }))));
+    // The isolated checkout fixture is a technical test record with no physical address.
+    const publicVenues = facilities.filter(f => !(f.name === 'San mo phong thanh toan' && f.address === 'Du lieu thu nghiem - TP. Ho Chi Minh'));
+    return Promise.all(publicVenues.map(async f => enrichFacility(f, await request(`/facilities/${f.id}/slots?playDate=${date}`, { signal }))));
   },
   facility: async id => request(`/facilities/${id}`),
   slots: (id, day) => request(`/facilities/${id}/slots?playDate=${day}`),

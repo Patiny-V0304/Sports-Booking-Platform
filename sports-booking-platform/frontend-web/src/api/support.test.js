@@ -46,7 +46,7 @@ test('AI selects a guide but cannot override policy, links or invent inventory',
     facilities: demo.facilities,
   });
   assert.equal(search.matches.length, 1);
-  assert.match(search.matches[0].name, /Tân Bình/);
+  assert.match(search.matches[0].name, /Botanica Premier/);
 });
 
 test('provider failures fall back locally and inventory errors are distinct from no availability', async () => {
