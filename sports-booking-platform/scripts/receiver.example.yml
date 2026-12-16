@@ -1,0 +1,11 @@
+spring:
+  config:
+    activate:
+      on-profile: simulation
+app:
+  payment:
+    bank:
+      bin: "970423"
+      name: TPBank
+      account-number: ""
+      account-name: ""

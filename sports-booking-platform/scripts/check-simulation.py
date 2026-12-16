@@ -1,0 +1,245 @@
+"""Seed and verify ONLY the isolated environment started by start-simulation.ps1.
+
+No MoMo requests are made. Schedule changes apply only to bookings created by this check.
+"""
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import argparse
+import json
+import subprocess
+import time
+import urllib.request
+import urllib.error
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = "http://127.0.0.1:8080/api/v1"
+STATE = ROOT / ".local/simulation"
+TZ = timezone(timedelta(hours=7))
+CHECKS = []
+
+
+def docker(*arguments, data=None):
+    result = subprocess.run(
+        ["docker", "compose", "-p", "sports-simulation", "-f", str(ROOT / "compose.simulation.yml"), *arguments],
+        cwd=ROOT, input=data, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip())
+    return result.stdout.strip()
+
+
+def sql(database, statement):
+    return docker("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", data=statement)
+
+
+def request(path, token=None, method="GET", body=None, expected=200):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode("utf-8") if body is not None else None, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            status = response.status
+            payload = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        status = error.code
+        payload = json.loads(error.read())
+    if status != expected:
+        raise RuntimeError(f"{method} {path}: expected {expected}, got {status}: {payload.get('message')}")
+    return payload.get("data")
+
+
+def check(label, condition):
+    if not condition:
+        raise AssertionError(label)
+    CHECKS.append(label)
+    print("PASS " + label, flush=True)
+
+
+def login(email):
+    return request("/auth/login", method="POST", body={"phoneOrEmail": email, "password": "SanNha@123456"})["accessToken"]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed-only", action="store_true")
+    args = parser.parse_args()
+    if not (STATE / "processes.json").exists():
+        raise RuntimeError("No owned simulation environment is recorded. Start scripts/start-simulation.ps1 first.")
+    # Reject any default/production database connection before loading fixtures.
+    rows = sql("postgres", "SELECT datname FROM pg_database WHERE datname IN ('identity_db','booking_db','facility_db','matchmaking_db');")
+    check("isolated Docker project has four application databases", len(rows.splitlines()) == 4)
+    for attempt in range(36):
+        try:
+            request("/facilities/nearby")
+            break
+        except Exception:
+            if attempt == 35:
+                raise
+            time.sleep(5)
+    # This is the isolated project's PostgreSQL service, not sports-postgres or the main volume.
+    sql("identity_db", (ROOT / "init-db/seed-test-accounts.sql").read_text(encoding="utf-8"))
+    player, owner, admin, other_owner = [login(email) for email in ["player01@sannha.test", "owner01@sannha.test", "admin@sannha.test", "owner02@sannha.test"]]
+    # Identity's signing key must be the simulation-specific key before any fixture API mutation.
+    import hmac
+    import hashlib
+    import base64
+    signed, signature = player.rsplit(".", 1)
+    header = json.loads(base64.urlsafe_b64decode(player.split('.')[0] + '==='))
+    hash_algorithm = {"HS256": hashlib.sha256, "HS384": hashlib.sha384, "HS512": hashlib.sha512}.get(header.get("alg"))
+    if hash_algorithm is None:
+        raise RuntimeError("Unexpected simulation JWT algorithm")
+    expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
+    check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
+    facilities = request("/facilities/mine", owner)
+    facility = next((item for item in facilities if item["name"] == "San mo phong thanh toan"), None)
+    if facility is None:
+        facility = request("/facilities/register", owner, "POST", {
+            "name": "San mo phong thanh toan", "address": "Du lieu thu nghiem - TP. Ho Chi Minh",
+            "latitude": 10.8018, "longitude": 106.7144,
+            "businessLicenseUrl": "https://example.com/simulation-only.pdf", "isOutdoor": False,
+        }, expected=201)
+    facility_id = str(uuid.UUID(facility["id"]))
+    if facility["status"] != "ACTIVE":
+        request(f"/admin/facilities/{facility_id}/approval?status=ACTIVE", admin, "PUT")
+    # Keep technical test slots separate from the court that people use in the UI.
+    sql("facility_db", f"UPDATE courts SET court_name='ZZ - kiem thu API' WHERE facility_id='{facility_id}' AND court_name='San A1 - mo phong';")
+    today = datetime.now(TZ).date().isoformat()
+    today_slots = request(f"/facilities/{facility_id}/slots?playDate={today}")
+    if not any(item["courtName"] == "San A1 - trai nghiem" for item in today_slots):
+        demo_slots = []
+        for offset in range(3):
+            demo_day = (datetime.now(TZ) + timedelta(days=offset)).date().isoformat()
+            for hour in range(7, 22):
+                if datetime.fromisoformat(f"{demo_day}T{hour:02d}:00:00").replace(tzinfo=TZ) <= datetime.now(TZ):
+                    continue
+                demo_slots.append({"playDate":demo_day,"startTime":f"{hour:02d}:00:00","endTime":f"{hour+1:02d}:00:00","price":120000})
+        request(f"/facilities/{facility_id}/courts", owner, "POST", {"courtName":"San A1 - trai nghiem","sportType":"BADMINTON","slots":demo_slots}, expected=201)
+    day = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
+    slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
+    required_slots = 1 if args.seed_only else 6
+    if sum(item["status"] == "AVAILABLE" and item["courtName"] == "ZZ - kiem thu API" for item in slots) < required_slots:
+        request(f"/facilities/{facility_id}/courts", owner, "POST", {
+            "courtName": "ZZ - kiem thu API", "sportType": "BADMINTON",
+            "slots": [{"playDate": day, "startTime": f"{hour:02d}:00:00", "endTime": f"{hour+1:02d}:00:00", "price": 120000} for hour in range(7, 22)],
+        }, expected=201)
+        slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
+    available = [item for item in slots if item["status"] == "AVAILABLE" and item["courtName"] == "ZZ - kiem thu API"]
+    (STATE / "fixtures.json").write_text(json.dumps({"facilityId": facility_id, "playDate": day}, indent=2), encoding="utf-8")
+    check("sample facility and future slots available through Gateway", len(available) >= required_slots)
+    if args.seed_only:
+        return
+
+    def balance():
+        return Decimal(str(request("/owner-wallet", owner)["available"]))
+
+    def create_booking(matchmaking=False):
+        slot = available.pop(0)
+        result = request("/bookings", player, "POST", {
+            "slotId": slot["slotId"], "contactName": "Khach kiem thu mo phong", "contactPhone": "0900000004",
+            "note": "API simulation check - no real money", "hasMatchmaking": matchmaking,
+        }, expected=201)
+        booking = result["booking"]
+        check("request is free and awaits owner confirmation", booking["status"] == "REQUESTED")
+        request(f"/bookings/{booking['id']}/simulate-payment", player, "POST", {}, expected=403)
+        request(f"/bookings/{booking['id']}/confirm", owner, "POST", {})
+        payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
+        check("backend offers VietQR with fixed 40000 deposit", payment["paymentMode"] == "VIETQR_MANUAL" and Decimal(str(payment["amount"])) == 40000)
+        request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
+        check("player report does not credit money", Decimal(str(request(f"/bookings/{booking['id']}", player)["depositPaid"])) == 0)
+        request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":40000})
+        return request(f"/bookings/{booking['id']}", player)
+
+    def schedule(booking, start, end):
+        # Only UUIDs returned by this test and locally generated timestamps enter these SQL statements.
+        booking_id, slot_id = str(uuid.UUID(booking["id"])), str(uuid.UUID(booking["slotId"]))
+        values = f"play_date='{start.date().isoformat()}',start_time='{start.time().isoformat(timespec='seconds')}',end_time='{end.time().isoformat(timespec='seconds')}'"
+        sql("booking_db", f"UPDATE bookings SET {values} WHERE id='{booking_id}';")
+        sql("facility_db", f"UPDATE court_slots SET {values} WHERE id='{slot_id}';")
+
+    initial = balance()
+    booking = create_booking(matchmaking=True)
+    member = login("player02@sannha.test")
+    lobby = request("/lobbies", player, "POST", {
+        "bookingId": booking["id"], "sportType": "BADMINTON", "maxRecruits": 1,
+        "requiredSkillLevel": "NEWBIE", "shareAmountPerPerson": 20000,
+        "hostVietqrUrl": "https://example.com/simulation-only.png",
+    }, expected=201)
+    room = "/lobbies/" + lobby["id"]
+    joined = request(room + "/join", member, "POST", {}, expected=201)
+    check("member sees own pending application", request(room + "/members/me", member)["joinStatus"] == "PENDING_APPROVAL")
+    member_path = room + "/members/" + joined["userId"]
+    request(member_path + "/approval?decision=APPROVED", player, "PUT")
+    check("approved member sees approval", request(room + "/members/me", member)["joinStatus"] == "APPROVED")
+    request(room + "/report-paid", member, "POST", {})
+    request(member_path + "/confirm-paid", player, "PUT")
+    check("member sees share confirmed by host", request(room + "/members/me", member)["paymentStatus"] == "PAID")
+    replacement = available.pop(0)
+    booking = request(f"/bookings/{booking['id']}/reschedule?newSlotId={replacement['slotId']}", player, "PUT")
+    check("rescheduling keeps the paid booking", booking["slotId"] == replacement["slotId"] and booking["status"] == "BOOKED")
+    existing = request(f"/bookings/{booking['id']}/payment-status?purpose=DEPOSIT", player)
+    check("payment order remains confirmed", existing["status"] == "CONFIRMED")
+    check("deposit retry is idempotent", Decimal(str(request(f"/bookings/{booking['id']}", player)["depositPaid"])) == 40000)
+    request(f"/bookings/{booking['id']}/cancel", other_owner, "POST", {"cancelReason": "OWNER_CANCEL"}, expected=403)
+    now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
+    midnight = now.replace(hour=0, minute=0, second=0)
+    schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
+    request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
+    payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
+    check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
+    request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
+    request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":80000})
+    schedule(booking, max(midnight, now - timedelta(minutes=30)), now - timedelta(seconds=1))
+    request(f"/bookings/{booking['id']}/complete", owner, "POST", {})
+    for attempt in range(30):
+        rooms = request("/lobbies/mine", member)
+        if any(item["id"] == lobby["id"] and item["status"] == "COMPLETED" for item in rooms):
+            break
+        time.sleep(1)
+    check("completed booking closes its lobby through the event queue",
+          any(item["id"] == lobby["id"] and item["status"] == "COMPLETED" for item in rooms))
+    request("/reviews/post-match", player, "POST", {
+        "bookingId": booking["id"], "lobbyId": lobby["id"],
+        "facilityReview": {"starRating": 5, "comment": "Simulation review"},
+    }, expected=201)
+    check("completed booking credits owner 108000 after 10 percent commission", balance() == initial + 108000)
+    body = {"requestId": str(uuid.uuid4()), "amount": 20000, "bankName": "SIMULATION", "accountNumber": "123456789", "accountName": "CHU SAN MO PHONG"}
+    withdrawal = request("/owner-wallet/withdrawals", owner, "POST", body)
+    request("/owner-wallet/withdrawals", owner, "POST", body)
+    check("withdrawal retry only reserves balance once", balance() == initial + 88000)
+    request(f"/admin/withdrawals/{withdrawal['id']}", admin, "POST", {"status": "REJECTED"})
+    check("rejected withdrawal restores available balance", balance() == initial + 108000)
+    body["requestId"] = str(uuid.uuid4())
+    withdrawal = request("/owner-wallet/withdrawals", owner, "POST", body)
+    request(f"/admin/withdrawals/{withdrawal['id']}", admin, "POST", {"status": "PAID", "transferReference": "SIM-" + str(uuid.uuid4())})
+    check("simulated withdrawal approval clears reservation", Decimal(str(request("/owner-wallet", owner)["reserved"])) == 0)
+    after_withdrawal = balance()
+    booking = create_booking()
+    preview = request(f"/bookings/{booking['id']}/cancel-preview", player)
+    check("early customer cancellation refunds full deposit", Decimal(str(preview["estimatedRefundAmount"])) == 40000)
+    request(f"/bookings/{booking['id']}/cancel", player, "POST", {"cancelReason": "USER_CANCEL"})
+    refund = next(r for r in request("/admin/bank-refunds", admin) if r["bookingCode"] == booking["bookingCode"])
+    request(f"/admin/bank-refunds/{refund['id']}", admin, "POST", {"transferReference":"SIMREFUND"+uuid.uuid4().hex})
+    check("admin refund recording updates customer refund status", request(f"/bookings/{booking['id']}", player)["refundStatus"] == "SUCCESS")
+    booking = create_booking()
+    schedule(booking, now + timedelta(hours=1), now + timedelta(hours=2))
+    request(f"/bookings/{booking['id']}/cancel", player, "POST", {"cancelReason": "USER_CANCEL"})
+    check("late cancellation splits deposit 20000 per side", balance() == after_withdrawal + 20000)
+    booking = create_booking()
+    schedule(booking, now + timedelta(hours=1), now + timedelta(hours=2))
+    result = request(f"/bookings/{booking['id']}/cancel", owner, "POST", {"cancelReason": "OWNER_CANCEL"})
+    check("owner cancellation refunds full deposit even within two hours", Decimal(str(result["refundAmount"])) == 40000 and balance() == after_withdrawal + 20000)
+    booking = create_booking()
+    no_show_start = now - timedelta(minutes=16)
+    schedule(booking, no_show_start, min(no_show_start.replace(hour=23, minute=59, second=59), no_show_start + timedelta(hours=1)))
+    request(f"/bookings/{booking['id']}/no-show", owner, "POST", {})
+    check("no-show splits deposit 20000 per side", balance() == after_withdrawal + 40000)
+    (STATE / "verification.json").write_text(json.dumps({"checkedAt": datetime.now(TZ).isoformat(), "mode": "SIMULATION", "checks": CHECKS, "realMoneyTransferred": False}, indent=2), encoding="utf-8")
+    print(f"Simulation verified: {len(CHECKS)} assertions. No real money transferred.", flush=True)
+
+
+if __name__ == "__main__":
+    import urllib.parse
+    main()

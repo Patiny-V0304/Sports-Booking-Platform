@@ -1,0 +1,42 @@
+# Loaded explicitly by start-simulation.ps1; not packaged into production JARs.
+spring:
+  config:
+    activate:
+      on-profile: simulation
+  datasource:
+    username: postgres
+    password: simulation-local-only
+    hikari:
+      initialization-fail-timeout: 60000
+      connection-timeout: 10000
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: update
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 16379
+  rabbitmq:
+    host: 127.0.0.1
+    port: 15673
+    username: guest
+    password: guest
+app:
+  internal-key: simulation-only-internal-key-do-not-use-in-production
+  jwt:
+    secret: SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts
+  payment:
+    simulation-enabled: false
+    demo-environment: true
+    momo:
+      partner-code: ""
+      access-key: ""
+      secret-key: ""
+      ipn-url: ""
+      redirect-url: ""
+      endpoint: https://test-payment.momo.vn
+services:
+  identity-url: http://127.0.0.1:8081
+  facility-url: http://127.0.0.1:8082
+  booking-url: http://127.0.0.1:8083

@@ -1,0 +1,74 @@
+TÀI KHOẢN MẪU ĐỂ TEST SÂN NHÀ
+=============================
+
+Mật khẩu chung: SanNha@123456
+Đăng nhập bằng email HOẶC số điện thoại trong bảng.
+Đây là dữ liệu giả cho môi trường phát triển local.
+
+Vai trò          | Email                | Số điện thoại | Họ tên          | Điểm uy tín | Trạng thái
+-----------------|----------------------|---------------|-----------------|-------------|-----------
+ADMIN            | admin@sannha.test    | 0900000001    | Quản trị mẫu    | 100         | ACTIVE
+FACILITY_MANAGER | owner01@sannha.test  | 0900000002    | Chủ sân Kỳ Hòa  | 100         | ACTIVE
+FACILITY_MANAGER | owner02@sannha.test  | 0900000003    | Chủ sân Riverside | 100       | ACTIVE
+PLAYER           | player01@sannha.test | 0900000004    | Nguyễn Minh Anh | 100         | ACTIVE
+PLAYER           | player02@sannha.test | 0900000005    | Trần Hoàng Nam  | 90          | ACTIVE
+PLAYER           | player03@sannha.test | 0900000006    | Lê Thảo Linh    | 70          | ACTIVE
+PLAYER           | banned@sannha.test   | 0900000007    | Người chơi bị khóa | 20       | BANNED
+
+Tài khoản BANNED phải bị từ chối đăng nhập, dù nhập đúng mật khẩu.
+Tên của chủ sân chỉ là tên tài khoản mẫu; script chưa tạo/gán cụm sân.
+
+NẠP TÀI KHOẢN VÀO BACKEND
+------------------------
+
+Danh sách này không tự tạo tài khoản. Nạp file init-db/seed-test-accounts.sql
+vào identity_db trước khi dùng các thông tin đăng nhập ở trên.
+
+1. Khởi động PostgreSQL và chạy identity-service ít nhất một lần để Hibernate
+   tạo bảng users. Xem README.md để chạy backend.
+
+2. Mở PowerShell tại thư mục sports-booking-platform, chạy:
+
+   docker cp .\init-db\seed-test-accounts.sql sports-postgres:/tmp/seed-test-accounts.sql
+   docker exec sports-postgres psql -U postgres -d identity_db -v ON_ERROR_STOP=1 -f /tmp/seed-test-accounts.sql
+
+   Nếu không dùng Docker, mở file SQL bằng DBeaver/pgAdmin và thực thi trong
+   database identity_db, hoặc chạy psql:
+
+   psql -h localhost -p 5432 -U postgres -d identity_db -v ON_ERROR_STOP=1 -f init-db/seed-test-accounts.sql
+
+3. Chạy các service và Gateway. Trong frontend-web/.env, đặt:
+
+   VITE_DATA_MODE=live
+   VITE_API_BASE_URL=/api/v1
+   VITE_API_PROXY_TARGET=http://localhost:8080
+
+   Khởi động lại Vite rồi đăng nhập tại http://127.0.0.1:5173.
+
+Nếu frontend vẫn ở chế độ demo, dùng nút “Tiếp tục trải nghiệm”; chế độ đó
+không kiểm tra email/mật khẩu trong bảng này và không gọi backend đăng nhập.
+
+KỊCH BẢN TEST GỢI Ý
+------------------
+
+- admin: duyệt/từ chối hồ sơ cụm sân; kiểm tra quyền quản trị.
+- owner01: đăng ký cụm sân, chờ admin duyệt, thêm sân con và khung giờ tương lai.
+- owner02: đăng ký cụm sân khác; kiểm tra không được quản lý đơn/sân của owner01.
+- player01: đặt sân, bật tìm đồng đội, xác nhận mô phỏng thanh toán và mở phòng.
+- player02: xin tham gia phòng của player01; host duyệt/từ chối yêu cầu.
+- player03: kiểm tra tuyển thêm thành viên, lọc sân và mức điểm uy tín khác nhau.
+- banned: kiểm tra thông báo tài khoản bị khóa.
+
+Chỉ dùng dữ liệu mẫu cho VietQR/chia sẻ chi phí; không chuyển tiền thật khi test.
+Để thử tạo đơn local, cần bật PAYMENT_SIMULATION_ENABLED=true cho booking-service
+trước khi khởi động service. Thanh toán thật VNPay/MoMo chưa được tích hợp.
+
+LƯU Ý KHI NẠP LẠI
+-----------------
+
+- Script không đặt lại mật khẩu, vai trò, điểm uy tín hoặc trạng thái của tài khoản
+  đã có đúng UUID/email/số điện thoại mẫu. Bảng trên mô tả dữ liệu lúc nạp lần đầu.
+- Nếu UUID/email/số điện thoại trùng một tài khoản khác, toàn bộ lần nạp sẽ dừng
+  và rollback để bạn kiểm tra; script không ghi đè tài khoản đó.
+- Script chỉ thêm users, không tạo sân, lịch sân, đơn đặt hay phòng ghép kèo.
+- Không đưa các tài khoản và mật khẩu dùng chung này lên môi trường production.
