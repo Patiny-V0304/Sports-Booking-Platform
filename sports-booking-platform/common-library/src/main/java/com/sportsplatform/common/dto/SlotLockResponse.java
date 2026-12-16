@@ -11,6 +11,7 @@ public record SlotLockResponse(
         UUID facilityId,
         String facilityName,
         String courtName,
+        com.sportsplatform.common.enums.SportTypeEnum sportType,
         boolean isOutdoor,
         LocalDate playDate,
         LocalTime startTime,
