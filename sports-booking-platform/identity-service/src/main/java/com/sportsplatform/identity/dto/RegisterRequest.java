@@ -14,7 +14,7 @@ public record RegisterRequest(
         String email,
 
         @NotBlank(message = "Mật khẩu không được để trống")
-        String password,
+        @jakarta.validation.constraints.Size(min = 8, max = 72) String password,
 
         @NotBlank(message = "Họ tên không được để trống")
         String fullName,

@@ -30,16 +30,23 @@ public class IdentityService {
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
-        if (userRepository.existsByPhone(req.phone())) {
+        if (req.role() != com.sportsplatform.common.enums.RoleEnum.PLAYER
+                && req.role() != com.sportsplatform.common.enums.RoleEnum.FACILITY_MANAGER) {
+            throw new IllegalArgumentException("Chỉ được đăng ký vai trò PLAYER hoặc FACILITY_MANAGER");
+        }
+        if (req.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Mật khẩu không được vượt quá 72 byte UTF-8");
+        }
+        if (userRepository.existsByPhone(req.phone().trim())) {
             throw new IllegalArgumentException("Số điện thoại đã được đăng ký");
         }
-        if (userRepository.existsByEmail(req.email())) {
+        if (userRepository.existsByEmailIgnoreCase(req.email().trim())) {
             throw new IllegalArgumentException("Email đã được đăng ký");
         }
 
         User user = User.builder()
-                .phone(req.phone())
-                .email(req.email())
+                .phone(req.phone().trim())
+                .email(req.email().trim().toLowerCase(java.util.Locale.ROOT))
                 .passwordHash(passwordEncoder.encode(req.password()))
                 .fullName(req.fullName())
                 .role(req.role())
@@ -54,14 +61,14 @@ public class IdentityService {
     }
 
     public AuthResponse login(LoginRequest req) {
-        User user = userRepository.findByPhoneOrEmail(req.phoneOrEmail(), req.phoneOrEmail())
+        User user = userRepository.findByPhoneOrEmail(req.phoneOrEmail().trim(), req.phoneOrEmail().trim().toLowerCase(java.util.Locale.ROOT))
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản hoặc mật khẩu không chính xác"));
 
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new IllegalArgumentException("Tài khoản hoặc mật khẩu không chính xác");
         }
 
-        if ("BANNED".equals(user.getStatus())) {
+        if (!"ACTIVE".equals(user.getStatus())) {
             throw new IllegalStateException("Tài khoản của bạn đã bị khóa do vi phạm quy định");
         }
 
@@ -118,8 +125,10 @@ public class IdentityService {
     // API nội bộ để Booking Service / Matchmaking Service gọi sang khi trừ điểm uy tín (No-show)
     @Transactional
     public void adjustReliabilityScore(UUID userId, int delta, String reason, UUID bookingId) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findLockedById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng"));
+
+        if (bookingId != null && reliabilityLogRepository.existsByUserIdAndReasonAndReferenceBookingId(userId, reason, bookingId)) return;
 
         int newScore = Math.max(0, Math.min(100, user.getReliabilityScore() + delta));
         user.setReliabilityScore(newScore);
