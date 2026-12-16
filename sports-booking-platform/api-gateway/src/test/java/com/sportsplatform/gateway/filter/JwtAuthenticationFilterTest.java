@@ -1,0 +1,69 @@
+package com.sportsplatform.gateway.filter;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.*;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.test.util.ReflectionTestUtils;
+import reactor.core.publisher.Mono;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static org.assertj.core.api.Assertions.*;
+
+class JwtAuthenticationFilterTest {
+    private final String secret = "SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure";
+    private JwtAuthenticationFilter filter;
+    @BeforeEach void setup() {
+        filter = new JwtAuthenticationFilter();
+        ReflectionTestUtils.setField(filter, "jwtSecret", secret);
+        ReflectionTestUtils.setField(filter, "internalKey", "trusted-key");
+    }
+    private String token(String role) {
+        return Jwts.builder().subject(UUID.randomUUID().toString()).claim("role", role)
+            .expiration(new Date(System.currentTimeMillis() + 60000))
+            .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8))).compact();
+    }
+    @Test void guestCannotReadPrivateLobbies() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/lobbies/mine"));
+        filter.filter(exchange, e -> { throw new AssertionError("must not forward"); }).block();
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(401);
+    }
+    @Test void publicRequestsStripSpoofedIdentityAndReplaceInternalKey() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/lobbies")
+            .header("X-User-Id", "spoofed").header("X-User-Role", "ADMIN").header("X-Internal-Key", "spoofed"));
+        AtomicBoolean called = new AtomicBoolean();
+        filter.filter(exchange, e -> {
+            assertThat(e.getRequest().getHeaders().getFirst("X-User-Id")).isNull();
+            assertThat(e.getRequest().getHeaders().getFirst("X-User-Role")).isNull();
+            assertThat(e.getRequest().getHeaders().getFirst("X-Internal-Key")).isEqualTo("trusted-key");
+            called.set(true); return Mono.empty();
+        }).block();
+        assertThat(called).isTrue();
+    }
+    @Test void playerCannotUseOwnerOperations() {
+        for (String path : List.of("/api/v1/bookings/verify-qr", "/api/v1/vouchers",
+                "/api/v1/bookings/" + UUID.randomUUID() + "/complete")) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path).header("Authorization", "Bearer " + token("PLAYER")));
+            filter.filter(exchange, e -> { throw new AssertionError("must not forward"); }).block();
+            assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(403);
+        }
+    }
+    @Test void invalidJwtReturns401() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/bookings/mine").header("Authorization", "Bearer garbage"));
+        filter.filter(exchange, e -> Mono.empty()).block();
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(401);
+    }
+    @Test void managerCannotUseAdminOperations() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.put("/api/v1/admin/facilities/123/approval")
+            .header("Authorization", "Bearer " + token("FACILITY_MANAGER")));
+        filter.filter(exchange, e -> Mono.empty()).block();
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(403);
+    }
+    @Test void internalEndpointsAreAlwaysRejected() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/internal/bookings/123")
+            .header("Authorization", "Bearer " + token("ADMIN")));
+        filter.filter(exchange, e -> Mono.empty()).block();
+        assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(403);
+    }
+}

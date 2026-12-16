@@ -15,8 +15,8 @@ spring:
               '[/**]':
                 allowedOriginPatterns:
                   - "http://localhost:*"
-                  - "https://*.vercel.app"
-                  - "https://*"
+                  - "http://127.0.0.1:*"
+                  - "${FRONTEND_ORIGIN:http://localhost:5173}"
                 allowedMethods:
                   - GET
                   - POST
@@ -39,7 +39,7 @@ spring:
             - id: booking-service
               uri: http://localhost:8083
               predicates:
-                - Path=/api/v1/bookings/**, /api/v1/vouchers/**, /api/v1/payments/**, /api/v1/admin/configs/**
+                - Path=/api/v1/bookings/**, /api/v1/vouchers/**, /api/v1/payments/**, /api/v1/admin/configs/**, /api/v1/owner-wallet/**, /api/v1/admin/withdrawals/**, /api/v1/admin/bank-transfers/**, /api/v1/admin/bank-refunds/**
 
             - id: matchmaking-service
               uri: http://localhost:8084
@@ -48,4 +48,5 @@ spring:
 
 app:
   jwt:
-    secret: "SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure"
+    secret: "${JWT_SECRET:SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure}"
+  internal-key: "${INTERNAL_API_KEY:local-development-internal-key-change-me}"

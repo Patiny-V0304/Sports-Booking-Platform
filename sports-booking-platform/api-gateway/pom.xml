@@ -13,6 +13,11 @@
     <artifactId>api-gateway</artifactId>
 
     <dependencies>
+        <dependency>
+            <groupId>com.sportsplatform</groupId>
+            <artifactId>common-library</artifactId>
+            <version>1.0.0</version>
+        </dependency>
         <!-- Spring Cloud Gateway Server (WebFlux/Netty) chuẩn cho Spring Cloud 2025.0 -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>

@@ -7,109 +7,86 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import org.springframework.core.io.buffer.DataBuffer;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
-
-import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.UUID;
 
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
-
-    @Value("${app.jwt.secret}")
-    private String jwtSecret;
-
-    private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
-    }
+    @Value("${app.jwt.secret}") private String jwtSecret;
+    @Value("${app.internal-key:local-development-internal-key-change-me}") private String internalKey;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
-        String path = request.getURI().getPath();
-        HttpMethod method = request.getMethod();
-
-        // 1. Cho phép đi qua tự do đối với các API Public (Không cần đăng nhập)
-        if (isPublicEndpoint(path, method)) {
-            return chain.filter(exchange);
+        String path = exchange.getRequest().getURI().getPath();
+        HttpMethod method = exchange.getRequest().getMethod();
+        if (path.startsWith("/api/v1/internal/")) {
+            return error(exchange, HttpStatus.FORBIDDEN, "Không cho phép truy cập API nội bộ");
         }
-
-        // 2. Kiểm tra Header Authorization: Bearer <token>
-        String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return onError(exchange, "Thiếu JWT Token xác thực (Authorization: Bearer <token>)", HttpStatus.UNAUTHORIZED);
+        if (isPublic(path, method)) return forward(exchange, chain, null, null);
+        String auth = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (auth == null || !auth.startsWith("Bearer ")) {
+            return error(exchange, HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để tiếp tục");
         }
-
-        String token = authHeader.substring(7);
+        Claims claims;
         try {
-            // 3. Giải mã và xác thực chữ ký JWT
-            Claims claims = Jwts.parser()
-                    .verifyWith(getSigningKey())
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
-
-            String userId = claims.getSubject();
-            String role = claims.get("role", String.class);
-
-            // 4. Kiểm tra phân quyền nhanh cho các đường dẫn của Admin
-            if (path.startsWith("/api/v1/admin/") && !"ADMIN".equals(role)) {
-                return onError(exchange, "Bạn không có quyền Quản trị viên (ADMIN) để truy cập", HttpStatus.FORBIDDEN);
+            claims = Jwts.parser().verifyWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
+                    .build().parseSignedClaims(auth.substring(7)).getPayload();
+            UUID.fromString(claims.getSubject());
+            if (!Set.of("PLAYER", "FACILITY_MANAGER", "ADMIN").contains(claims.get("role", String.class))) {
+                throw new IllegalArgumentException("Invalid role");
             }
-
-            // 5. Đính kèm X-User-Id và X-User-Role vào Header truyền xuống các Microservices bên dưới
-            ServerHttpRequest mutatedRequest = request.mutate()
-                    .headers(httpHeaders -> {
-                        httpHeaders.remove("X-User-Id");
-                        httpHeaders.remove("X-User-Role");
-                        httpHeaders.add("X-User-Id", userId);
-                        httpHeaders.add("X-User-Role", role);
-                    })
-                    .build();
-
-            return chain.filter(exchange.mutate().request(mutatedRequest).build());
-
-        } catch (Exception e) {
-            return onError(exchange, "JWT Token không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED);
+        } catch (Exception ex) {
+            return error(exchange, HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn");
         }
+        String role = claims.get("role", String.class);
+        if (path.startsWith("/api/v1/admin/") && !"ADMIN".equals(role)) {
+            return error(exchange, HttpStatus.FORBIDDEN, "Chức năng chỉ dành cho quản trị viên");
+        }
+        boolean managerRoute = path.equals("/api/v1/facilities/register")
+                || path.equals("/api/v1/facilities/mine")
+                || (HttpMethod.POST.equals(method) && path.matches("/api/v1/facilities/[^/]+/courts"))
+                || path.equals("/api/v1/vouchers") || path.equals("/api/v1/bookings/owner-revenue")
+                || path.equals("/api/v1/bookings/owner")
+                || path.equals("/api/v1/bookings/verify-qr")
+                || path.startsWith("/api/v1/owner-wallet")
+                || path.matches("/api/v1/bookings/[^/]+/(confirm|complete|no-show)");
+        if (managerRoute && !Set.of("FACILITY_MANAGER", "ADMIN").contains(role)) {
+            return error(exchange, HttpStatus.FORBIDDEN, "Chức năng chỉ dành cho chủ sân");
+        }
+        return forward(exchange, chain, claims.getSubject(), role);
     }
 
-    private boolean isPublicEndpoint(String path, HttpMethod method) {
-        // Cho phép mọi Preflight Request (OPTIONS) của trình duyệt đi qua
-        if (HttpMethod.OPTIONS.equals(method)) {
-            return true;
-        }
-        if (path.startsWith("/api/v1/auth/") || path.startsWith("/api/v1/payments/webhook")) {
-            return true;
-        }
-        // Khách (Guest) được phép xem danh sách sân, lịch trống và danh sách phòng ghép kèo
-        if (HttpMethod.GET.equals(method)) {
-            return path.startsWith("/api/v1/facilities") || path.startsWith("/api/v1/lobbies");
-        }
-        return false;
+    private boolean isPublic(String path, HttpMethod method) {
+        if (HttpMethod.OPTIONS.equals(method)) return true;
+        if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register",
+                "/api/v1/payments/momo/ipn").contains(path);
+        return HttpMethod.GET.equals(method) && (path.equals("/api/v1/payments/config") || path.equals("/api/v1/facilities/nearby")
+                || path.matches("/api/v1/facilities/[0-9a-fA-F-]{36}(/slots)?")
+                || path.equals("/api/v1/lobbies"));
     }
 
-    private Mono<Void> onError(ServerWebExchange exchange, String message, HttpStatus status) {
-        ServerHttpResponse response = exchange.getResponse();
+    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain, String userId, String role) {
+        var request = exchange.getRequest().mutate().headers(headers -> {
+            headers.remove("X-User-Id");
+            headers.remove("X-User-Role");
+            headers.set("X-Internal-Key", internalKey);
+            if (userId != null) { headers.set("X-User-Id", userId); headers.set("X-User-Role", role); }
+        }).build();
+        return chain.filter(exchange.mutate().request(request).build());
+    }
+
+    private Mono<Void> error(ServerWebExchange exchange, HttpStatus status, String message) {
+        var response = exchange.getResponse();
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String body = """
-                {"status": %d, "message": "%s"}
-                """.formatted(status.value(), message);
-        DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
-        return response.writeWith(Mono.just(buffer));
+        byte[] body = ("{\"status\":" + status.value() + ",\"message\":\"" + message + "\"}")
+                .getBytes(StandardCharsets.UTF_8);
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
     }
-
-    @Override
-    public int getOrder() {
-        return -1; // Ưu tiên chạy trước mọi bộ lọc khác
-    }
+    @Override public int getOrder() { return -1; }
 }
