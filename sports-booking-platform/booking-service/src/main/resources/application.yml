@@ -4,6 +4,13 @@ server:
 spring:
   application:
     name: booking-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 3000
+            readTimeout: 5000
   datasource:
     url: jdbc:postgresql://localhost:5432/booking_db
     username: postgres
@@ -16,8 +23,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
   rabbitmq:
+    publisher-confirm-type: simple
     host: localhost
     port: 5672
     username: guest
@@ -25,5 +32,23 @@ spring:
 
 # URL nội bộ của các Microservices liên quan
 services:
-  facility-url: http://localhost:8082
-  identity-url: http://localhost:8081
+  facility-url: ${FACILITY_SERVICE_URL:http://localhost:8082}
+  identity-url: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+
+app:
+  internal-key: "${INTERNAL_API_KEY:local-development-internal-key-change-me}"
+  payment:
+    simulation-enabled: ${PAYMENT_SIMULATION_ENABLED:false}
+    webhook-secret: "${PAYMENT_WEBHOOK_SECRET:}"
+    bank:
+      bin: "${PAYMENT_BANK_BIN:}"
+      name: "${PAYMENT_BANK_NAME:}"
+      account-number: "${PAYMENT_BANK_ACCOUNT_NUMBER:}"
+      account-name: "${PAYMENT_BANK_ACCOUNT_NAME:}"
+    momo:
+      partner-code: "${MOMO_PARTNER_CODE:}"
+      access-key: "${MOMO_ACCESS_KEY:}"
+      secret-key: "${MOMO_SECRET_KEY:}"
+      endpoint: "${MOMO_ENDPOINT:https://test-payment.momo.vn}"
+      ipn-url: "${MOMO_IPN_URL:}"
+      redirect-url: "${MOMO_REDIRECT_URL:}"

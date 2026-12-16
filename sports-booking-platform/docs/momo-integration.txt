@@ -1,0 +1,56 @@
+LUỒNG ĐẶT SÂN VÀ MOMO
+
+Quy tắc đã chốt
+- Gửi yêu cầu đặt sân miễn phí, cần tên, số điện thoại, ghi chú tùy chọn.
+- REQUESTED: chưa giữ sân. Chủ sân gọi điện rồi bấm xác nhận. Chỉ chủ sân của cụm sân hoặc admin được xác nhận.
+- PENDING: giữ độc quyền sân 5 phút kể từ lúc xác nhận, cọc cố định 40.000đ. Hết hạn chưa nhận tiền thì giải phóng sân.
+- BOOKED: đã xác minh nhận cọc. CHECKED_IN: chủ sân xác minh mã QR của khách tại sân.
+- Khách trả phần còn lại qua MoMo sau check-in. Trạng thái check-in không thay thế trạng thái đã trả tiền.
+- COMPLETED: chỉ hoàn tất sau giờ chơi, có check-in và nhận đủ tiền. Chủ sân nhận 90% tổng thực thu, admin 10%.
+- Khách hủy trước ít nhất 2 tiếng: hoàn toàn bộ cọc. Đúng mốc 2 tiếng vẫn hoàn đủ.
+- Khách hủy muộn hoặc vắng mặt: mất cọc; chủ sân nhận 20.000đ, admin 20.000đ. Không áp thêm hoa hồng 10% lên khoản này.
+- Chủ sân hủy: hoàn đủ cọc, không phân bổ doanh thu.
+- Đổi lịch tối đa một lần, cùng cụm sân/môn/giá, trước ít nhất 2 tiếng để không né quy tắc hủy.
+- Giá sau giảm phải từ 40.000đ. Đơn giá đúng 40.000đ không cần thanh toán thêm.
+- netOwnerDepositRev là cột cũ, nay lưu tổng doanh thu ròng đã quyết toán cho chủ sân; không cộng thêm remainingAmount vào đó.
+
+Cấu hình tích hợp
+1. Đăng ký tài khoản MoMo for Business tại https://business.momo.vn.
+2. Lấy bộ thông tin môi trường TEST: partnerCode, accessKey, secretKey.
+3. Đặt biến môi trường theo booking-service/.env.example. Spring Boot không tự đọc file .env này; cần khai báo trong terminal, IDE hoặc môi trường triển khai.
+4. Tắt PAYMENT_SIMULATION_ENABLED khi dùng MoMo thật hoặc MoMo Test. Nếu bật mô phỏng, endpoint payment trả chế độ SIMULATION, không gọi MoMo.
+5. MOMO_IPN_URL phải là URL HTTPS công khai trỏ qua API Gateway đến POST /api/v1/payments/momo/ipn.
+6. MOMO_REDIRECT_URL dẫn về /lich-dat. Redirect không xác nhận thanh toán; chỉ thông báo IPN hợp lệ mới ghi nhận tiền.
+7. Production dùng profile prod, ép endpoint https://payment.momo.vn, tắt mô phỏng. Cần MoMo xác thực hồ sơ và cấp quyền production.
+8. MoMo cần cấp quyền cho qrCodeUrl ở production. Nếu chưa có trường này, website tạo QR dẫn đến payUrl của MoMo và cho mở trang thanh toán.
+9. Dùng ứng dụng/tài khoản MoMo Test để thử. Chưa có khóa API thật trong mã nguồn, chưa có giao dịch thật được kiểm chứng.
+
+An toàn giao dịch và hoàn tiền
+- Lưu orderId/requestId trước khi gọi API; thử lại dùng cùng định danh để tránh tạo giao dịch trùng khi timeout.
+- Kiểm tra HMAC-SHA256 theo giao thức MoMo, partnerCode, orderId, requestId, orderInfo và amount. transId là duy nhất.
+- IPN lặp không cộng tiền lần hai. Khoản chuyển đến muộn hoặc khoản thanh toán trùng được ghi nhận và tạo yêu cầu hoàn, không phục hồi đơn đã hủy/hết hạn.
+- Hoàn tiền chạy nền, lưu mã yêu cầu cố định. Gửi lại đúng requestId/orderId theo cơ chế idempotency MoMo; truy vấn kết quả khi phản hồi chưa xác nhận thành công.
+- Chỉ hiển thị đã hoàn khi MoMo xác nhận. Lỗi mạng hoặc phản hồi chưa rõ giữ trạng thái PROCESSING để đối soát, không giả lập thành công.
+- Đối soát production cần giám sát bản ghi REFUND chưa SUCCESS, cảnh báo các khoản treo và đối chiếu sao kê MoMo. Bộ kiểm thử hiện dùng H2 và mock dịch vụ ngoài; không thay thế UAT với MoMo/Redis/PostgreSQL thật.
+
+Số dư và rút tiền
+- Tiền nhận cho lượt chơi chưa hoàn tất hiển thị chờ hoàn tất, không rút được.
+- Quyết toán một lần tạo bút toán số dư chủ sân. Chủ sân xem số dư khả dụng, đang chờ rút và lịch sử.
+- Rút tiền giữ số dư ngay. Gửi lại cùng requestId không giữ tiền hai lần.
+- Admin chuyển khoản thực tế ra tài khoản ngân hàng theo yêu cầu; sau đó nhập mã giao dịch duy nhất và bấm xác nhận. Chưa tích hợp API chi hộ ngân hàng.
+- Từ chối yêu cầu rút trả lại số dư đúng một lần. Chỉ admin được xử lý.
+- Đây là quản lý thanh toán theo đơn; không bắt buộc người chơi nạp ví trước khi gửi yêu cầu.
+- Luồng chia phí giữa thành viên/phòng ghép đội chưa đổi trong đợt này; vẫn có xác nhận của chủ phòng như trước.
+
+Cập nhật DB và tương thích dữ liệu
+- Sao lưu booking_db, chạy init-db/migrations/20261206-booking-payments.sql trước khi bật profile prod (ddl-auto=validate).
+- Local dùng ddl-auto=update sẽ tạo các bảng mới. Nếu DB cũ có CHECK status, vẫn cần migration để thêm REQUESTED.
+- Không chạy migration tự động trong cuộc làm việc này.
+- Giao dịch lịch sử chưa có ownerId/depositPaid/balancePaid cần đối soát và backfill thủ công nếu là tiền thật. Không chuyển dữ liệu mô phỏng cũ thành tiền có thể rút.
+- Đơn PENDING cũ được đặt deadline theo created_at + 5 phút. Các đơn lịch sử đang hoạt động cần được kiểm tra trước triển khai.
+
+Tài liệu chính thức
+https://developers.momo.vn/v3/vi/docs/payment/onboarding/merchant-profile/
+https://developers.momo.vn/v3/docs/payment/api/wallet/onetime/
+https://developers.momo.vn/v3/docs/payment/api/result-handling/notification/
+https://developers.momo.vn/v3/docs/payment/api/payment-api/refund/

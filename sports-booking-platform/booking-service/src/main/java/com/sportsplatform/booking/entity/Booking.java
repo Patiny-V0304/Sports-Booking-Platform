@@ -24,11 +24,24 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "booking_code", length = 30, unique = true, nullable = false)
+    @Column(name = "booking_code", length = 40, unique = true, nullable = false)
     private String bookingCode;
 
     @Column(name = "booker_id", nullable = false)
     private UUID bookerId;
+
+    private UUID ownerId;
+    private String contactName;
+    private String contactPhone;
+    @Column(length = 500)
+    private String note;
+    private LocalDateTime confirmedAt;
+    private LocalDateTime depositDeadline;
+    @Builder.Default private BigDecimal depositPaid = BigDecimal.ZERO;
+    @Builder.Default private BigDecimal balancePaid = BigDecimal.ZERO;
+    @Builder.Default private boolean voucherReserved = false;
+    @Builder.Default private boolean revenueSettled = false;
+    @Transient private String refundStatus;
 
     @Column(name = "facility_id", nullable = false)
     private UUID facilityId;
@@ -39,7 +52,15 @@ public class Booking {
     @Column(name = "slot_id", nullable = false)
     private UUID slotId;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private UUID reservationId;
+    private String facilityName;
+    private String courtName;
+    @Enumerated(EnumType.STRING)
+    private com.sportsplatform.common.enums.SportTypeEnum sportType;
+
     @ManyToOne(fetch = FetchType.LAZY)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @JoinColumn(name = "voucher_id")
     private Voucher voucher;
 

@@ -14,7 +14,7 @@ public record CreateVoucherRequest(
         @NotBlank String issuerType, // FACILITY | PLATFORM
         UUID facilityId,
         @Min(1) @Max(100) int discountPercent,
-        @NotNull BigDecimal maxDiscountAmount,
-        @NotNull LocalDateTime validTo,
+        @NotNull @jakarta.validation.constraints.PositiveOrZero BigDecimal maxDiscountAmount,
+        @NotNull @jakarta.validation.constraints.Future LocalDateTime validTo,
         @Min(1) int usageLimit
 ) {}

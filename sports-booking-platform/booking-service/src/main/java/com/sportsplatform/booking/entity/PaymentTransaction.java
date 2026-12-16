@@ -33,6 +33,10 @@ public class PaymentTransaction {
 
     @Column(name = "gateway_txn_ref", length = 100, unique = true, nullable = false)
     private String gatewayTxnRef;
+    private Long originalTransId;
+    @Builder.Default private boolean applied = false;
+    @Column(unique = true) private UUID sourcePaymentId;
+    @Column(unique = true) private String settlementReference;
 
     @Column(precision = 12, scale = 2, nullable = false)
     private BigDecimal amount;
