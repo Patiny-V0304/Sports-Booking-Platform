@@ -5,14 +5,14 @@ import {
   SlidersHorizontal,
   LayoutGrid,
   Map,
-  ShieldCheck,
+  ChevronDown,
   Zap,
   UsersRound,
   Heart,
   X,
   ArrowRight,
   ChevronRight,
-  Building2,
+  MapPin,
   Clock3,
   CalendarDays,
   CheckCircle2,
@@ -26,29 +26,75 @@ import { CourtCard, SportIcon, Modal, useLoad, Loading, ErrorState, EmptyState }
 
 const budgets = ['100000', '150000', '200000'];
 
-const SURFACE_SHOWCASE = [
-  {
-    sport: 'BADMINTON',
-    title: 'Cầu lông · Thảm PVC tiêu chuẩn',
-    subtitle: 'Trần cao thoáng, đèn chống chói mắt',
-    image: '/images/badminton.jpg',
-    tag: '06:00 – 22:00 · Sân trong nhà',
-  },
-  {
-    sport: 'PICKLEBALL',
-    title: 'Pickleball · Mặt Acrylic nảy chuẩn',
-    subtitle: 'Vạch kitchen rõ nét, khu nghỉ rộng rãi',
-    image: '/images/pickleball.jpg',
-    tag: 'Mái che & Ngoài trời · Ghép kèo sôi động',
-  },
-  {
-    sport: 'TABLE_TENNIS',
-    title: 'Bóng bàn · Phòng kín gió tiêu chuẩn',
-    subtitle: 'Bàn mặt mịn, ánh sáng tập trung chuẩn giải',
-    image: '/images/hero-court.jpg',
-    tag: 'Không ngại mưa nắng · Giữ nhịp phản xạ',
-  },
-];
+const searchTimes = ['07:00', '12:00', '17:00', '19:00'];
+
+function CourtSearch() {
+  const navigate = useNavigate();
+  const [date, setDate] = useState(today);
+  const day = today();
+
+  function submit(event) {
+    event.preventDefault();
+    const params = new URLSearchParams();
+    for (const [key, value] of new FormData(event.currentTarget)) {
+      if (value) params.set(key, value);
+    }
+    navigate(`/tim-san?${params}`);
+  }
+
+  return (
+    <section className="container home-search" aria-label="Tìm sân nhanh">
+      <div className="home-cover">
+        <img src="/images/pickleball-cover.jpg" alt="" fetchPriority="high" />
+        <div className="cover-copy">
+          <span className="cover-city"><MapPin size={16} /> TP. Hồ Chí Minh</span>
+          <h1>Đặt sân nhanh.<br /><em>Chơi hết mình.</em></h1>
+          <p>Tìm sân trống và ghép đội theo lịch của bạn.</p>
+        </div>
+      </div>
+      <form className="quick-search" onSubmit={submit} role="search" aria-label="Tìm sân">
+        <label>
+          <SportIcon type="BADMINTON" size={25} />
+          <span>Bộ môn</span>
+          <select name="sport" id="hero-sport">
+            <option value="">Tất cả bộ môn</option>
+            {Object.entries(SPORTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          <ChevronDown size={16} />
+        </label>
+        <label>
+          <MapPin size={21} />
+          <span>Khu vực</span>
+          <select name="area" id="hero-area">
+            <option value="">Tất cả khu vực</option>
+            {districts.map(d => <option key={d}>{d}</option>)}
+          </select>
+          <ChevronDown size={16} />
+        </label>
+        <label className="search-day">
+          <CalendarDays size={21} />
+          <span>Ngày chơi</span>
+          <input type="date" name="date" id="hero-date" required min={day} value={date}
+            onChange={event => setDate(event.target.value)} />
+          <span aria-hidden="true" className="date-text">
+            {date === day ? `Hôm nay, ${date.slice(8)}/${date.slice(5, 7)}` : date ? dateLabel(date, { year: 'numeric' }) : 'Chọn ngày'}
+          </span>
+          <ChevronDown size={16} />
+        </label>
+        <label>
+          <Clock3 size={21} />
+          <span>Khung giờ</span>
+          <select name="time" id="hero-time">
+            <option value="">Mọi khung giờ</option>
+            {searchTimes.map(time => <option key={time} value={time}>Từ {time}</option>)}
+          </select>
+          <ChevronDown size={16} />
+        </label>
+        <button className="button primary" type="submit"><Search size={20} /> Tìm sân</button>
+      </form>
+    </section>
+  );
+}
 
 function filtersFromParams(searchParams) {
   const requestedDate = searchParams.get('date');
@@ -65,18 +111,11 @@ function filtersFromParams(searchParams) {
 }
 
 export default function Explorer({ savedOnly = false, catalogMode = false }) {
-  const { favorites, toggleFavorite, version } = useApp();
+  const { favorites, toggleFavorite, version, openHelp } = useApp();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState(() => filtersFromParams(searchParams));
-  const [heroDraft, setHeroDraft] = useState(() => ({
-    sport: '',
-    area: '',
-    date: today(),
-    time: '',
-  }));
-  const [showcaseSport, setShowcaseSport] = useState('BADMINTON');
   const [sort, setSort] = useState('rating');
   const [view, setView] = useState('grid');
   const [mappedId, setMappedId] = useState('');
@@ -110,11 +149,8 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
   );
 
   const mapped = results.find(f => f.id === mappedId) || results[0];
-  const rated = allFacilities.filter(f => Number(f.ratingAvg) > 0);
-  const avgRating = rated.length && (rated.reduce((sum, f) => sum + Number(f.ratingAvg), 0) / rated.length).toFixed(1);
   const advancedCount = [filters.indoor, filters.topRated].filter(Boolean).length;
   const visible = !catalogMode && !savedOnly && !filters.sport ? results.slice(0, 3) : results;
-  const activeSurface = SURFACE_SHOWCASE.find(s => s.sport === showcaseSport) || SURFACE_SHOWCASE[0];
 
   function resetFilters() {
     const clean = { sport: '', area: '', date: today(), time: '', query: '', maxPrice: '', indoor: false, topRated: false };
@@ -122,294 +158,44 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
     if (catalogMode) navigate('/tim-san', { replace: true });
   }
 
-  function submitHeroSearch(e) {
-    e.preventDefault();
-    const qs = new URLSearchParams();
-    if (heroDraft.sport) qs.set('sport', heroDraft.sport);
-    if (heroDraft.area) qs.set('area', heroDraft.area);
-    if (heroDraft.date) qs.set('date', heroDraft.date);
-    if (heroDraft.time) qs.set('time', heroDraft.time);
-    navigate(`/tim-san${qs.toString() ? `?${qs.toString()}` : ''}`);
-  }
-
   const activeChipCount =
     [filters.sport, filters.area, filters.time, filters.query, filters.maxPrice, filters.indoor, filters.topRated].filter(Boolean).length;
 
   return (
     <div className="explorer-root">
-      {/* ================= MODE 1: EDITORIAL BENTO STAGE + PERFORATED COURT PASS ================= */}
-      {!catalogMode && !savedOnly && (
-        <section className="hero-shell" aria-label="Sảnh đặt sân và ghép đội Sân Nhà">
-          <div className="container">
-            <div className="bento-hero-grid">
-              {/* Left: Editorial Magazine Stage */}
-              <div className="editorial-stage">
-                <div>
-                  <div className="stage-top-meta">
-                    <span className="section-kicker" style={{ marginBottom: 0 }}>
-                      CẦU LÔNG · PICKLEBALL · BÓNG BÀN
-                    </span>
-                    <span className="issue-stamp">
-                      SỔ LỊCH SÀI GÒN{data && ` // ${data.length} CỤM SÂN`}{avgRating ? ` · ${avgRating} ★` : ''}
-                    </span>
-                  </div>
-
-                  <h1>
-                    Chốt sân <span className="accent-clay">gọn ghẽ.</span><br />
-                    Ghép cạ <span className="accent-cobalt">đúng tầm.</span>
-                  </h1>
-                  <p className="hero-lead">
-                    Dò bảng giờ trống thực tế theo từng sân con, gửi yêu cầu giữ lịch 0đ để chủ sân gọi xác nhận, cọc cố định 40.000đ và rủ thêm tay vợt hợp trình ngay trên một tấm vé.
-                  </p>
-                </div>
-
-                {/* Interactive Court Surface Switcher */}
-                <div className="surface-showcase">
-                  <div className="surface-photo-frame">
-                    <img
-                      src={activeSurface.image}
-                      alt={activeSurface.title}
-                      onError={e => { e.currentTarget.src = '/images/table-tennis.svg'; }}
-                    />
-                    <div className="surface-photo-overlay">
-                      <div>
-                        <strong>{activeSurface.title}</strong>
-                        <small>{activeSurface.tag}</small>
-                      </div>
-                      <Link className="button volt compact" to={`/tim-san?sport=${activeSurface.sport}`}>
-                        Xem sân
-                      </Link>
-                    </div>
-                  </div>
-
-                  <div className="surface-tabs-stack" role="group" aria-label="Khám phá mặt sân theo bộ môn">
-                    {SURFACE_SHOWCASE.map(item => {
-                      const isCurrent = showcaseSport === item.sport;
-                      return (
-                        <button
-                          key={item.sport}
-                          type="button"
-                          className={`surface-tab-btn ${isCurrent ? 'active' : ''}`}
-                          aria-pressed={isCurrent}
-                          onClick={() => {
-                            setShowcaseSport(item.sport);
-                            setHeroDraft(d => ({ ...d, sport: item.sport }));
-                          }}
-                        >
-                          <span className="surface-tab-icon">
-                            <SportIcon type={item.sport} size={19} />
-                          </span>
-                          <span>
-                            <strong>{SPORTS[item.sport]}</strong>
-                            <small>{item.subtitle}</small>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Perforated Court Boarding Pass Console */}
-              <form className="hero-pass-card" onSubmit={submitHeroSearch}>
-                <div className="pass-header">
-                  <h2>Vé tìm sân nhanh</h2>
-                  <span className="pass-serial">SN-PASS // HCM</span>
-                </div>
-
-                <div className="pass-body">
-                  <div className="micro-field">
-                    <span className="micro-label">Chọn bộ môn</span>
-                    <div className="sport-tile-picker" role="group" aria-label="Chọn bộ môn tìm nhanh">
-                      {[['', 'Tất cả'], ...Object.entries(SPORTS)].map(([id, label]) => {
-                        const selected = heroDraft.sport === id;
-                        return (
-                          <button
-                            key={id || 'ALL'}
-                            type="button"
-                            className={`sport-tile-option ${selected ? 'active' : ''}`}
-                            aria-pressed={selected}
-                            onClick={() => {
-                              setHeroDraft(d => ({ ...d, sport: id }));
-                              if (id) setShowcaseSport(id);
-                            }}
-                          >
-                            <SportIcon type={id || 'ALL'} size={18} />
-                            <span>{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <label className="micro-field" htmlFor="hero-area">
-                    <span className="micro-label">Khu vực thi đấu</span>
-                    <select
-                      id="hero-area"
-                      name="area"
-                      value={heroDraft.area}
-                      onChange={e => setHeroDraft(d => ({ ...d, area: e.target.value }))}
-                    >
-                      <option value="">TP. Hồ Chí Minh (Tất cả quận)</option>
-                      {districts.map(d => <option key={d} value={d}>{d}</option>)}
-                    </select>
-                  </label>
-
-                  <div className="hero-search-row">
-                    <label className="micro-field" htmlFor="hero-date">
-                      <span className="micro-label">Ngày ra sân</span>
-                      <input
-                        id="hero-date"
-                        name="date"
-                        type="date"
-                        min={today()}
-                        required
-                        value={heroDraft.date}
-                        onChange={e => setHeroDraft(d => ({ ...d, date: e.target.value }))}
-                      />
-                    </label>
-
-                    <label className="micro-field" htmlFor="hero-time">
-                      <span className="micro-label">Khung giờ</span>
-                      <select
-                        id="hero-time"
-                        name="time"
-                        value={heroDraft.time}
-                        onChange={e => setHeroDraft(d => ({ ...d, time: e.target.value }))}
-                      >
-                        <option value="">Mọi giờ</option>
-                        <option value="07:00">Từ 07:00</option>
-                        <option value="12:00">Từ 12:00</option>
-                        <option value="17:00">Từ 17:00</option>
-                        <option value="19:00">Từ 19:00</option>
-                      </select>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="pass-perforation" aria-hidden="true" />
-
-                <div className="pass-stub">
-                  <div className="pass-stub-meta">
-                    <span>Gửi yêu cầu 0đ · Cọc giữ sân</span>
-                    <strong>40.000 ₫</strong>
-                  </div>
-                  <button className="button primary full-width" type="submit">
-                    <Search size={17} /> Dò khung giờ trống <ArrowRight size={16} />
-                  </button>
-                  <Link className="button secondary compact full-width" to="/dong-doi">
-                    <UsersRound size={15} /> Vào sảnh ghép đội hôm nay
-                  </Link>
-                </div>
-              </form>
-            </div>
-
-            {/* Bottom Bento Strip */}
-            <div className="hero-bento-strip">
-              <div className="bento-pill-card">
-                <span className="bento-pill-num">40K</span>
-                <div>
-                  <strong>Cọc cố định 40.000đ sau xác nhận</strong>
-                  <span>Gửi yêu cầu miễn phí, chủ sân gọi chốt rồi giữ chỗ 5 phút.</span>
-                </div>
-              </div>
-              <div className="bento-pill-card cobalt">
-                <span className="bento-pill-num">05P</span>
-                <div>
-                  <strong>Khóa slot độc quyền chống trùng lịch</strong>
-                  <span>Không lo hai đội đặt chồng cùng một mặt sân giờ cao điểm.</span>
-                </div>
-              </div>
-              <div className="bento-pill-card amber">
-                <span className="bento-pill-num">2H+</span>
-                <div>
-                  <strong>Đổi lịch miễn phí &amp; hoàn 100% cọc</strong>
-                  <span>Linh hoạt báo trước tối thiểu 2 tiếng trước giờ bóng lăn.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ================= MODE 2 & 3: SUB-PAGE BANNER (/tim-san & /yeu-thich) ================= */}
+      {!catalogMode && !savedOnly && <CourtSearch />}
       {(catalogMode || savedOnly) && (
-        <section className="page-banner">
-          <div className="container">
-            <div className="breadcrumb-trail">
-              <Link to="/">Sảnh chính</Link>
-              <ChevronRight size={14} />
-              <span>{savedOnly ? 'Sân đã lưu' : 'Tìm sân'}</span>
-            </div>
-            <div className="page-banner-inner">
-              <div>
-                <span className="section-kicker on-dark">
-                  {savedOnly ? 'SỔ TAY SÂN QUEN' : `${Object.keys(SPORTS).length} BỘ MÔN · ${allFacilities.length || 0} CỤM SÂN`}
-                </span>
-                <h1>{savedOnly ? 'Danh sách sân quen đã lưu' : 'Tra cứu cụm sân & bảng giờ'}</h1>
-                <p>
-                  {savedOnly
-                    ? 'Những địa điểm bạn đã đánh dấu trên thiết bị này để chốt giờ nhanh cho trận tới.'
-                    : 'Lọc theo bộ môn, quận, ngân sách và khung giờ để chọn đúng mặt sân chuẩn gu.'}
-                </p>
-              </div>
-              {savedOnly && (
-                <Link className="button volt" to="/tim-san">
-                  <Search size={16} /> Khám phá thêm sân
-                </Link>
+        <section className="container catalog-intro">
+          <div>
+            <h1>{savedOnly ? 'Sân đã lưu' : 'Tìm sân'}</h1>
+            <p aria-live="polite">
+              {loading ? 'Đang tải lịch sân…' : !error && (
+                savedOnly ? `${favorites.length} cụm sân đã lưu trên thiết bị này`
+                  : `${results.length} / ${base.length} cụm sân tại TP. Hồ Chí Minh · ${dateLabel(filters.date, { year: 'numeric' })}`
               )}
-            </div>
+            </p>
           </div>
+          {savedOnly && <Link className="button secondary" to="/tim-san"><Search size={16} /> Tìm thêm sân</Link>}
         </section>
       )}
 
-      {/* ================= COURTS SECTION (HOME + CATALOG + FAVORITES) ================= */}
-      <section className="section-band" id="danh-sach-san" style={{ paddingTop: 42 }}>
+      <section className="section-band venue-list" id="danh-sach-san">
         <div className="container">
-          {!catalogMode && !savedOnly ? (
-            <div className="section-header-split">
-              <div>
-                <span className="section-kicker cobalt">BẢNG SÂN ĐỀ XUẤT</span>
-                <h2>
-                  {filters.sport ? `Cụm sân ${SPORTS[filters.sport]} đang mở lịch` : 'Cụm sân nổi bật hôm nay'}
-                </h2>
-                <p>Chạm vào bộ môn để lọc nhanh mặt sân và kiểm tra số khung giờ còn trống.</p>
-              </div>
-
+          {!catalogMode && !savedOnly && (
+            <div className="featured-head">
+              <h2>Sân nổi bật</h2>
               <div className="sport-strip" role="group" aria-label="Lọc nhanh theo bộ môn">
-                {[['', 'Tất cả'], ...Object.entries(SPORTS)].map(([id, label]) => {
-                  const count = allFacilities.filter(f => !id || f.sports.includes(id)).length;
-                  const active = filters.sport === id;
-                  return (
-                    <button
-                      key={id || 'all'}
-                      type="button"
-                      className={`sport-chip ${active ? 'active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => setFilters(f => ({ ...f, sport: id }))}
-                    >
-                      <span className="sport-chip-icon">
-                        <SportIcon type={id || 'ALL'} size={16} />
-                      </span>
-                      <span>{label}</span>
-                      <small>{count}</small>
-                    </button>
-                  );
-                })}
+                {[['', 'Tất cả'], ...Object.entries(SPORTS)].map(([id, label]) => (
+                  <button key={id} type="button" className="sport-chip" aria-pressed={filters.sport === id}
+                    onClick={() => setFilters(f => ({ ...f, sport: id }))}>
+                    {id && <SportIcon type={id} size={18} />}
+                    {label}
+                  </button>
+                ))}
               </div>
-            </div>
-          ) : (
-            <div className="section-header-split" style={{ marginBottom: 20 }}>
-              <div>
-                <h2 style={{ marginBottom: 4 }}>
-                  {savedOnly ? 'Bộ sưu tập sân đã lưu' : 'Tất cả cụm sân thể thao'}
-                </h2>
-                <p>
-                  {catalogMode
-                    ? `Hiển thị ${results.length} / ${base.length} cụm sân cho ngày ${dateLabel(filters.date)}`
-                    : `${favorites.length} cụm sân được đánh dấu`}
-                </p>
-              </div>
+              <Link to={filters.sport ? `/tim-san?sport=${filters.sport}` : '/tim-san'}>
+                Xem tất cả <ArrowRight size={17} />
+              </Link>
             </div>
           )}
 
@@ -510,12 +296,9 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                       style={{ width: 'auto', minHeight: 40, fontSize: '.84rem' }}
                     >
                       <option value="">Mọi giờ</option>
-                      {filters.time && !['07:00', '12:00', '17:00', '19:00'].includes(filters.time) &&
+                      {filters.time && !searchTimes.includes(filters.time) &&
                         <option value={filters.time}>Từ {filters.time}</option>}
-                      <option value="07:00">Từ 07:00</option>
-                      <option value="12:00">Từ 12:00</option>
-                      <option value="17:00">Từ 17:00</option>
-                      <option value="19:00">Từ 19:00</option>
+                      {searchTimes.map(time => <option key={time} value={time}>Từ {time}</option>)}
                     </select>
 
                     <button
@@ -614,14 +397,6 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                   />
                 ))}
               </div>
-
-              {!catalogMode && !savedOnly && (
-                <div className="center-cta-row">
-                  <Link className="button secondary" to={filters.sport ? `/tim-san?sport=${filters.sport}` : '/tim-san'}>
-                    Xem toàn bộ danh sách cụm sân <ArrowRight size={16} />
-                  </Link>
-                </div>
-              )}
             </>
           )}
         </div>
@@ -630,40 +405,29 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
       {/* ================= LANDING SECONDARY SECTIONS ================= */}
       {!catalogMode && !savedOnly && (
         <>
-          {/* 3-STEP TICKET WORKFLOW */}
           <section className="section-band alt">
             <div className="container">
-              <div className="section-header-split">
-                <div>
-                  <span className="section-kicker">QUY TRÌNH 3 BƯỚC</span>
-                  <h2>Từ lúc chọn sân đến khi phát cầu</h2>
-                  <p>Không rườm rà gọi hỏi từng nơi — trạng thái giờ sân, cọc giữ chỗ và vé QR đều nằm gọn một chỗ.</p>
-                </div>
+              <div className="steps-head">
+                <h2>Đặt sân trong 3 bước</h2>
+                <button className="text-button" type="button" onClick={openHelp}>
+                  Quy định đổi lịch và hoàn cọc <ChevronRight size={15} />
+                </button>
               </div>
               <div className="timeline-grid">
-                <article className="timeline-item">
-                  <div className="timeline-top">
-                    <span className="timeline-icon"><Search size={20} /></span>
-                    <span className="timeline-index">BƯỚC 01</span>
-                  </div>
-                  <h3>Chọn sân con &amp; gửi yêu cầu 0đ</h3>
-                  <p>Dò sơ đồ giờ trống theo ngày của từng sân con và gửi thông tin liên hệ hoàn toàn miễn phí.</p>
+                <article>
+                  <Search size={22} />
+                  <h3>1. Chọn sân và giờ chơi</h3>
+                  <p>Xem lịch trống, chọn sân rồi gửi yêu cầu miễn phí kèm số điện thoại.</p>
                 </article>
-                <article className="timeline-item">
-                  <div className="timeline-top">
-                    <span className="timeline-icon"><CalendarDays size={20} /></span>
-                    <span className="timeline-index">BƯỚC 02</span>
-                  </div>
-                  <h3>Chủ sân gọi chốt &amp; giữ slot 5 phút</h3>
-                  <p>Chủ sân liên hệ xác nhận lịch, mở khóa giữ chỗ 5 phút để bạn chuyển khoản cọc cố định 40.000đ.</p>
+                <article>
+                  <Clock3 size={22} />
+                  <h3>2. Xác nhận và đặt cọc</h3>
+                  <p>Sau khi chủ sân gọi xác nhận, bạn có 5 phút để đặt cọc 40.000đ.</p>
                 </article>
-                <article className="timeline-item">
-                  <div className="timeline-top">
-                    <span className="timeline-icon"><CheckCircle2 size={20} /></span>
-                    <span className="timeline-index">BƯỚC 03</span>
-                  </div>
-                  <h3>Quét QR check-in &amp; vào trận</h3>
-                  <p>Xuất trình vé QR tại quầy. Sau khi chủ sân xác nhận check-in, thanh toán phần còn lại qua VietQR và báo đã chuyển để quản trị viên đối soát.</p>
+                <article>
+                  <CheckCircle2 size={22} />
+                  <h3>3. Đến sân và quét vé</h3>
+                  <p>Xuất trình mã QR trong Lịch đặt, rồi thanh toán phần còn lại qua VietQR.</p>
                 </article>
               </div>
             </div>
@@ -674,13 +438,13 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
             <div className="container">
               <div className="community-spotlight">
                 <div>
-                  <span className="section-kicker on-dark">BẢNG KÈO GHÉP ĐỘI</span>
-                  <h2>Sân đã chốt mà thiếu tay vợt?<br />Ghim kèo tìm đồng đội ngay.</h2>
+                  <span className="section-kicker on-dark">GHÉP ĐỘI</span>
+                  <h2>Bạn còn thiếu đồng đội?</h2>
                   <p>
-                    Mở phòng tuyển thành viên trực tiếp từ vé sân đã đặt, lọc đúng bậc trình độ phong trào và chia tiền sân sòng phẳng qua VietQR.
+                    Tìm người chơi cùng trình độ hoặc mở phòng từ lịch sân đã đặt.
                   </p>
-                  <Link className="button primary" to="/dong-doi">
-                    <UsersRound size={17} /> Mở bảng kèo đồng đội <ArrowRight size={16} />
+                  <Link className="button volt" to="/dong-doi">
+                    <UsersRound size={17} /> Tìm đồng đội <ArrowRight size={16} />
                   </Link>
                 </div>
 
@@ -701,66 +465,31 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                   {(!lobbiesRes.data || !lobbiesRes.data.length) && (
                     <div className="mini-lobby-row">
                       <div>
-                        <strong>Bảng kèo giao lưu luôn rộng cửa</strong>
-                        <small>Bật tùy chọn tìm đồng đội khi đặt sân để tạo phòng tuyển quân nhanh.</small>
+                        <strong>{lobbiesRes.loading ? 'Đang tải phòng…' : lobbiesRes.error ? 'Chưa tải được phòng ghép đội' : 'Chưa có phòng ghép đội'}</strong>
+                        <small>Bạn có thể mở phòng sau khi đặt sân.</small>
                       </div>
-                      <span className="mini-lobby-badge">SẢNH MỞ</span>
                     </div>
                   )}
                 </div>
               </div>
             </div>
           </section>
-
-          {/* 4-CARD CLUBHOUSE GUARANTEES */}
-          <section className="section-band alt">
-            <div className="container">
-              <div className="section-header-center">
-                <span className="section-kicker cobalt">TIÊU CHUẨN SÂN NHÀ</span>
-                <h2>Thiết kế cho người chơi thật &amp; chủ sân thật</h2>
-                <p>Mọi quy tắc đặt cọc, đổi giờ và điểm uy tín đều rõ ràng trước khi bạn bấm xác nhận.</p>
-              </div>
-              <div className="features-grid">
-                <article className="feature-card">
-                  <span className="feature-icon"><Clock3 size={21} /></span>
-                  <h3>Giữ chỗ 5 phút chống trùng</h3>
-                  <p>Khung giờ được khóa riêng 5 phút ngay khi chủ sân xác nhận để bạn thảnh thơi hoàn tất cọc 40.000đ.</p>
-                </article>
-                <article className="feature-card">
-                  <span className="feature-icon"><ShieldCheck size={21} /></span>
-                  <h3>Hoàn cọc &amp; đổi giờ rõ mốc</h3>
-                  <p>Hủy hoặc đổi lịch miễn phí 1 lần khi báo trước tối thiểu 2 tiếng trước giờ bắt đầu khung chơi.</p>
-                </article>
-                <article className="feature-card">
-                  <span className="feature-icon"><UsersRound size={21} /></span>
-                  <h3>Thẻ trình độ &amp; điểm uy tín</h3>
-                  <p>Hồ sơ bậc kỹ năng và chỉ số đúng hẹn giúp mỗi kèo ghép đội luôn cân sức, vui vẻ.</p>
-                </article>
-                <article className="feature-card">
-                  <span className="feature-icon"><Building2 size={21} /></span>
-                  <h3>Sổ cái minh bạch cho chủ sân</h3>
-                  <p>Quản lý sân con, gọi xác nhận khách, quét QR check-in và rút doanh thu đối soát rõ ràng.</p>
-                </article>
-              </div>
-            </div>
-          </section>
         </>
       )}
 
-      {/* COBALT PARTNER BANNER */}
       {!savedOnly && (
-        <section className="section-band" style={{ paddingTop: catalogMode ? 12 : 52 }}>
+        <section className="section-band" style={{ paddingTop: 0 }}>
           <div className="container">
             <div className="partner-cta-banner">
               <div>
-                <span className="section-kicker on-dark">DÀNH CHO ĐỐI TÁC CỤM SÂN</span>
-                <h2>Lấp đầy khung giờ trống &amp; giảm khách bỏ kèo</h2>
+                <span className="section-kicker on-dark">DÀNH CHO CHỦ SÂN</span>
+                <h2>Quản lý sân cùng Sân Nhà</h2>
                 <p>
-                  Đưa cụm sân lên Sân Nhà để quản lý lịch trực quan, xác nhận khách qua điện thoại kết hợp cọc 40.000đ và theo dõi ví doanh thu theo thời gian thực.
+                  Cập nhật giờ trống, xác nhận lịch đặt và theo dõi doanh thu của từng cụm sân.
                 </p>
               </div>
               <Link className="button volt" to="/quan-ly">
-                <Zap size={17} /> Mở bàn điều hành chủ sân
+                <Zap size={17} /> Quản lý sân
               </Link>
             </div>
           </div>

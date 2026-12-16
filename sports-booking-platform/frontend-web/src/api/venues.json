@@ -8,7 +8,7 @@
       "note": "Khuôn viên khách sạn Kỳ Hòa",
       "source": "https://shopvnb.com/danh-sach-san-cau-long-quan-10.html",
       "geo": "https://mapcarta.com/vi/W263444621",
-      "sports": ["BADMINTON"], "count": 8, "image": "/images/badminton.jpg",
+      "sports": ["BADMINTON"], "count": 8, "image": "/images/badminton-1.jpg",
       "weekday": [120000, 200000, 150000], "weekend": [150000, 250000, 180000]
     },
     {
@@ -18,7 +18,7 @@
       "note": "Cụm sân trên đường Nguyễn Hoàng",
       "source": "https://courts.thepicklebase.com/vn/vietnam/thu-duc/ong-dia-pickleball",
       "geo": "https://mapcarta.com/vi/N12497875023",
-      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball.jpg",
+      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball-1.jpg",
       "weekday": [180000, 250000, 210000], "weekend": [220000, 300000, 250000]
     },
     {
@@ -28,7 +28,7 @@
       "note": "Lầu 2, bên trong sân vận động Hoa Lư",
       "source": "https://clbbongbanhoalu.com/",
       "geo": "https://mapcarta.com/vi/W165567733",
-      "sports": ["TABLE_TENNIS"], "count": 6, "image": "/images/table-tennis.svg",
+      "sports": ["TABLE_TENNIS"], "count": 6, "image": "/images/ping-pong-1.jpg",
       "weekday": [80000, 110000, 90000], "weekend": [90000, 130000, 110000]
     },
     {
@@ -38,7 +38,7 @@
       "note": "Lầu 1, Nhà thi đấu TDTT Phú Thọ",
       "source": "https://tuanviet.vn/danh-sach-san-cau-long-quan-11",
       "geo": "https://streetdb.vn/spots/nha-thi-dau-phu-tho",
-      "sports": ["BADMINTON"], "count": 4, "image": "/images/badminton.jpg",
+      "sports": ["BADMINTON"], "count": 4, "image": "/images/badminton-2.jpg",
       "weekday": [100000, 120000, 110000], "weekend": [110000, 120000, 115000]
     },
     {
@@ -48,7 +48,7 @@
       "note": "Cụm sân trong hẻm 16 Bình Lợi",
       "source": "https://pickleballplus.vn/san-tap/237",
       "geo": "https://mapcarta.com/vi/W1350606729",
-      "sports": ["PICKLEBALL"], "count": 4, "image": "/images/hero-court.jpg",
+      "sports": ["PICKLEBALL"], "count": 4, "image": "/images/pickleball-2.jpg",
       "weekday": [150000, 210000, 180000], "weekend": [180000, 250000, 210000]
     },
     {
@@ -58,7 +58,7 @@
       "note": "Khu chung cư Botanica Premier",
       "source": "https://bongbantphcm.vn/clb-hoi-vien",
       "geo": "https://mapcarta.com/vi/W621721318",
-      "sports": ["TABLE_TENNIS"], "count": 8, "image": "/images/table-tennis.svg",
+      "sports": ["TABLE_TENNIS"], "count": 8, "image": "/images/ping-pong-2.jpg",
       "weekday": [60000, 85000, 70000], "weekend": [70000, 100000, 80000]
     }
   ]

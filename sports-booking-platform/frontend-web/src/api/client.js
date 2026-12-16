@@ -1,3 +1,4 @@
+import { findVenue } from './venues';
 import { demo } from './demo';
 import { createRequest } from './transport.js';
 import { createBookingApi } from './booking-api.js';
@@ -15,10 +16,15 @@ export async function interpretQuestion(message, previousTopic, signal) {
 }
 const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) });
 const params = data => new URLSearchParams(data).toString();
+const sportImages = {
+  BADMINTON: '/images/badminton-1.jpg',
+  PICKLEBALL: '/images/pickleball-1.jpg',
+  TABLE_TENNIS: '/images/ping-pong-1.jpg',
+};
 export function enrichFacility(f, slots) {
   const prices = slots.map(s => Number(s.price));
   const sports = [...new Set(slots.map(s => s.sportType))];
-  const image = sports.includes('BADMINTON') ? '/images/badminton.jpg' : sports.includes('PICKLEBALL') ? '/images/pickleball.jpg' : '/images/table-tennis.svg';
+  const image = findVenue(f.id)?.image ?? sportImages[sports[0]];
   return { ...f, sports, slots, price: prices.length ? Math.min(...prices) : null, image, amenities: [] };
 }
 const live = {

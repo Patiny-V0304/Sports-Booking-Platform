@@ -52,7 +52,7 @@ export default function Community() {
       <section className="page-banner">
         <div className="container">
           <div className="breadcrumb-trail">
-            <Link to="/">Sảnh chính</Link>
+            <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
             <span>Ghép đội</span>
           </div>

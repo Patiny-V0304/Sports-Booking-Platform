@@ -216,7 +216,7 @@ export function FacilityPage() {
       <div className="container-narrow">
         {/* BREADCRUMB */}
         <div className="breadcrumb-trail light-bg">
-          <Link to="/">Sảnh chính</Link>
+          <Link to="/">Trang chủ</Link>
           <ChevronRight size={14} />
           <Link to="/tim-san">Tìm sân</Link>
           <ChevronRight size={14} />
@@ -230,7 +230,7 @@ export function FacilityPage() {
             alt={`Không gian minh họa ${f.name}`}
             onError={e => { e.currentTarget.src = '/images/table-tennis.svg'; }}
           />
-          <span className="detail-cover-label">ẢNH MINH HỌA MÔN THỂ THAO // {f.isOutdoor ? 'SÂN NGOÀI TRỜI' : 'SÂN TRONG NHÀ'}</span>
+          <span className="detail-cover-label">Ảnh minh họa · {f.isOutdoor ? 'Ngoài trời' : 'Trong nhà'}</span>
           <button
             type="button"
             className={`field-fav ${favorites.includes(id) ? 'saved' : ''}`}
@@ -697,7 +697,7 @@ export function BookingsPage() {
       <section className="page-banner">
         <div className="container">
           <div className="breadcrumb-trail">
-            <Link to="/">Sảnh chính</Link>
+            <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
             <span>Vé đặt sân</span>
           </div>

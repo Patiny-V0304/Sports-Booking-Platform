@@ -15,7 +15,7 @@ import {
   Check,
   X,
   LoaderCircle,
-  Sparkles,
+  UserRound,
   Home,
   Ticket,
 } from 'lucide-react';
@@ -130,9 +130,9 @@ export default function App() {
 
   const showPartnerNav = isDemo || user?.role === 'FACILITY_MANAGER' || user?.role === 'ADMIN';
   const navItems = [
-    { to: '/', label: 'Sảnh chính', end: true, icon: Home },
+    { to: '/', label: 'Trang chủ', end: true, icon: Home },
     { to: '/tim-san', label: 'Tìm sân', icon: Search },
-    { to: '/lich-dat', label: 'Vé đặt sân', icon: CalendarDays },
+    { to: '/lich-dat', label: 'Lịch đặt', icon: CalendarDays },
     { to: '/dong-doi', label: 'Ghép đội', icon: UsersRound },
     { to: '/yeu-thich', label: 'Đã lưu', icon: Heart, count: favorites.length },
   ];
@@ -142,32 +142,18 @@ export default function App() {
       <div className="app-shell">
         <a className="skip-link" href="#main-content">Đến nội dung chính</a>
 
-        {/* CLUBHOUSE WIRE STRIP */}
-        <div className="club-wire" aria-label="Thông tin vận hành Sân Nhà">
-          <div className="club-wire-inner">
-            <div className="wire-items">
-              <span><i className="wire-dot" aria-hidden="true" />TP. Hồ Chí Minh · Mở lịch trực tuyến</span>
-              <span className="wire-tag">GIỮ CHỖ 05:00 · CỌC CỐ ĐỊNH 40.000Đ</span>
-            </div>
-            <button type="button" className="wire-link" onClick={() => setHelpOpen(true)}>
-              <CircleHelp size={13} /> Quy chế cọc &amp; đổi lịch miễn phí
-            </button>
-          </div>
-        </div>
-
-        {/* EDITORIAL MASTHEAD */}
         <header className={`site-header ${scrolled ? 'scrolled' : ''}`}>
           <div className="header-inner">
             <div className="header-brand-group">
               <Brand />
               {(isDemo || paymentRuntime.data?.simulation) && (
                 <span className="demo-pill">
-                  <Sparkles size={12} /> {isDemo ? 'Bản trải nghiệm' : 'Đồ án · Thanh toán mô phỏng'}
+                  {isDemo ? 'Bản trải nghiệm' : 'Thanh toán mô phỏng'}
                 </span>
               )}
             </div>
 
-            <nav className="pill-nav" aria-label="Điều hướng chính">
+            <nav className="main-nav" aria-label="Điều hướng chính">
               {navItems.map(item => (
                 <NavLink key={item.to} to={item.to} end={item.end}>
                   <span>{item.label}</span>
@@ -186,7 +172,7 @@ export default function App() {
                 aria-label="Quy chế đặt sân & hoàn cọc"
                 onClick={() => setHelpOpen(true)}
               >
-                <CircleHelp size={18} />
+                <CircleHelp size={21} />
               </button>
 
               {user ? (
@@ -201,15 +187,11 @@ export default function App() {
                   <ChevronDown size={14} />
                 </Link>
               ) : (
-                <button className="button secondary compact" type="button" onClick={() => setAuthOpen(true)}>
-                  <LogIn size={15} />
+                <button className="button primary login-btn" type="button" onClick={() => setAuthOpen(true)}>
+                  <UserRound size={17} />
                   <span>Đăng nhập</span>
                 </button>
               )}
-
-              <Link className="button primary nav-cta nav-cta-desktop" to="/tim-san">
-                <Ticket size={15} /> Đặt sân
-              </Link>
 
               <button
                 className="mobile-menu-btn"
@@ -292,7 +274,7 @@ export default function App() {
                   <div className="state-box">
                     <h1>Không tìm thấy trang</h1>
                     <p>Đường dẫn bạn tìm không tồn tại hoặc đã được thay đổi.</p>
-                    <Link className="button primary" to="/">Về sảnh chính Sân Nhà</Link>
+                    <Link className="button primary" to="/">Về trang chủ</Link>
                   </div>
                 </div>
               }
@@ -307,7 +289,7 @@ export default function App() {
               <div className="footer-brand">
                 <Brand />
                 <p className="footer-desc">
-                  Câu lạc bộ đặt lịch cầu lông, pickleball, bóng bàn và kết nối đồng đội phong trào. Gửi yêu cầu giữ sân 0đ, chủ sân gọi xác nhận và cọc cố định 40.000đ.
+                  Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP. Hồ Chí Minh.
                 </p>
               </div>
 
@@ -324,7 +306,7 @@ export default function App() {
               <div className="footer-col">
                 <h4>Đối tác &amp; Quy chế</h4>
                 <div className="footer-links">
-                  <Link to="/quan-ly">Bàn điều hành chủ sân</Link>
+                  <Link to="/quan-ly">Quản lý sân</Link>
                   <button type="button" onClick={() => setHelpOpen(true)}>Chính sách cọc 40.000đ &amp; hoàn tiền</button>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#8f98ab' }}>
                     <MapPin size={14} /> Cụm sân đối tác tại TP. Hồ Chí Minh
@@ -334,7 +316,7 @@ export default function App() {
             </div>
 
             <div className="footer-bottom">
-              <span>© {new Date().getFullYear()} SÂN NHÀ CLUBHOUSE // HẸN NHAU RA SÂN</span>
+              <span>© {new Date().getFullYear()} Sân Nhà</span>
               <span>CẦU LÔNG · PICKLEBALL · BÓNG BÀN</span>
             </div>
           </div>
@@ -348,12 +330,12 @@ export default function App() {
           <div className="help-steps">
             <div>
               <Search size={22} />
-              <h3>1. Chọn mặt sân &amp; gửi yêu cầu 0đ</h3>
+              <h3>1. Gửi yêu cầu miễn phí</h3>
               <p>Chọn bộ môn, khu vực và khung giờ trống rồi để lại số điện thoại liên hệ mà không tốn phí trước.</p>
             </div>
             <div>
               <CalendarDays size={22} />
-              <h3>2. Chủ sân gọi chốt &amp; giữ slot 5 phút</h3>
+              <h3>2. Xác nhận và giữ sân trong 5 phút</h3>
               <p>Chủ sân xác nhận qua điện thoại và mở khóa giữ chỗ độc quyền 5 phút để bạn cọc cố định 40.000đ. Phần còn lại thanh toán tại sân sau khi quét QR check-in.</p>
             </div>
             <div>
@@ -405,7 +387,7 @@ function AuthModal({ onClose }) {
   }
 
   return (
-    <Modal title={register ? 'Mở thẻ thành viên Sân Nhà' : 'Chào mừng quay lại sân'} onClose={onClose}>
+    <Modal title={register ? 'Tạo tài khoản Sân Nhà' : 'Đăng nhập Sân Nhà'} onClose={onClose}>
       <p className="modal-description">Lưu sân quen, nhận vé QR check-in và tham gia bảng kèo ghép đội.</p>
       {isDemo ? (
         <>
@@ -477,10 +459,10 @@ function AuthModal({ onClose }) {
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button primary full-width" disabled={busy}>
             {busy ? <LoaderCircle className="spin" size={18} /> : null}
-            {register ? 'Tạo thẻ thành viên' : 'Đăng nhập'}
+            {register ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
           <p className="auth-switch">
-            {register ? 'Đã có thẻ thành viên?' : 'Chưa có tài khoản?'}{' '}
+            {register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
             <button type="button" onClick={() => { setRegister(!register); setError(''); }}>
               {register ? 'Đăng nhập' : 'Đăng ký ngay'}
             </button>

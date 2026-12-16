@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { X, Search, LoaderCircle, AlertCircle, MapPin, Star, Heart, CircleCheck, Clock3, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { money, SPORTS } from '../api/domain';
+import { addDays, money, SPORTS, today } from '../api/domain';
 import { mapLinks } from '../api/venues';
 
 export function SportIcon({ type = 'PICKLEBALL', size = 22, ...props }) {
@@ -23,16 +23,8 @@ export function SportIcon({ type = 'PICKLEBALL', size = 22, ...props }) {
 export function Brand({ className = '' }) {
   return (
     <Link className={`brand ${className}`} to="/" aria-label="Sân Nhà - Trang chủ">
-      <span className="brand-mark">
-        <svg viewBox="0 0 32 36" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <rect x="4" y="3" width="24" height="30" rx="4" />
-          <path d="M4 18h24M10 3v30M22 3v30M10 11h12M10 25h12" />
-        </svg>
-      </span>
-      <span className="brand-word">
-        <span className="brand-title">Sân Nhà<span className="brand-dot">.</span></span>
-        <small>CLB SÂN &amp; GHÉP ĐỘI</small>
-      </span>
+      <img className="brand-mark" src="/favicon.svg" alt="" width="44" height="40" />
+      <span className="brand-title">Sân Nhà</span>
     </Link>
   );
 }
@@ -126,7 +118,8 @@ export function EmptyState({ title, description, children, icon: Icon = Search }
 export function CourtCard({ facility: f, favorite, onFavorite, date }) {
   const slots = f.slots || [];
   const available = slots.filter(s => s.status === 'AVAILABLE').length;
-  const badgeText = f.label || (f.isOutdoor ? 'NGOÀI TRỜI' : 'TRONG NHÀ');
+  const sports = f.sports || [];
+  const suggestTomorrow = !available && date === today();
 
   return (
     <article className="court-card">
@@ -134,15 +127,17 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
         <Link to={`/san/${f.id}?ngay=${date}`} aria-label={`Xem chi tiết ${f.name}`}>
           <img
             src={f.image || '/images/hero-court.jpg'}
-            alt=""
+            alt={`Ảnh minh họa ${f.name}`}
             loading="lazy"
             onError={e => { e.currentTarget.src = '/images/table-tennis.svg'; }}
           />
         </Link>
-        <span className="field-badge">
-          <span className="field-badge-dot" aria-hidden="true" />
-          {badgeText}
-        </span>
+        {sports.length > 0 && (
+          <span className="field-badge">
+            <SportIcon type={sports[0]} size={17} />
+            {sports.map(s => SPORTS[s] || s).join(' · ')}
+          </span>
+        )}
         <button
           type="button"
           className={`field-fav ${favorite ? 'saved' : ''}`}
@@ -172,28 +167,26 @@ export function CourtCard({ facility: f, favorite, onFavorite, date }) {
         </p>
 
         <div className="field-tags">
-          {(f.sports || []).map(s => (
-            <span className="tag-sport" key={s}>{SPORTS[s] || s}</span>
-          ))}
-          <span className="tag-meta">{f.isOutdoor ? 'Ngoài trời' : 'Mái che'}</span>
+          {f.label && <span className="tag-meta">{f.label}</span>}
+          <span className="tag-meta">{f.isOutdoor ? 'Ngoài trời' : 'Trong nhà'}</span>
           {f.distance != null && <span className="tag-meta">{f.distance} km</span>}
         </div>
 
         <div className="field-foot">
           <div>
-            <div className="field-price">
-              {available && f.price != null ? <>từ {money(f.price)}<small>/ca</small></> : '—'}
-            </div>
+            {available > 0 && f.price != null && (
+              <div className="field-price"><small>Từ </small>{money(f.price)}<small> / ca</small></div>
+            )}
             <div className={`field-avail ${!available ? 'none' : ''}`}>
               {available ? (
                 <><CircleCheck size={12} /> {available} khung trống</>
               ) : (
-                <><Clock3 size={12} /> {slots.length ? 'Hết khung trống' : 'Chưa mở lịch'}</>
+                <><Clock3 size={12} /> {slots.length ? 'Hết giờ trống' : 'Chưa mở lịch'}{suggestTomorrow && ' hôm nay'}</>
               )}
             </div>
           </div>
-          <Link className="button primary field-cta" to={`/san/${f.id}?ngay=${date}`}>
-            Chọn giờ <ArrowUpRight size={15} />
+          <Link className="button primary field-cta" to={`/san/${f.id}?ngay=${suggestTomorrow ? addDays(date, 1) : date}`}>
+            {suggestTomorrow ? 'Lịch ngày mai' : 'Xem lịch'} <ArrowUpRight size={15} />
           </Link>
         </div>
       </div>
