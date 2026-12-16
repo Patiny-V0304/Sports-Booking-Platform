@@ -62,7 +62,7 @@ test('provider failures fall back locally and inventory errors are distinct from
 
 test('private input is not forwarded and simulated payments are labelled', async () => {
   let calls = 0;
-  for (const question of ['SĐT 090 123 4567', 'user@example.test', 'check-in?token=secret', 'OTP 123456']) {
+  for (const question of ['SĐT 090 123 4567', 'user@example.test', 'check-in?token=secret', 'OTP 123456', 'AQ.' + 'x'.repeat(45)]) {
     const response = await answerQuestion(question, null, { interpret: async () => { calls++; } });
     assert.match(response.text, /thông tin cá nhân/);
   }

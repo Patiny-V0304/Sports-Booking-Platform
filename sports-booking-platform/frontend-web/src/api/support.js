@@ -91,7 +91,7 @@ async function search(intent, previous, facilities, signal) {
 }
 
 export async function answerQuestion(message, previous, { interpret, facilities, signal, demo, simulation }) {
-  if (/@|(?:\d[ .-]?){9,}|https?:\/\/|token=|\b(?:otp|password|mật khẩu|mat khau)\b/i.test(message)) {
+  if (/@|(?:\d[ .-]?){9,}|https?:\/\/|token=|(?:AQ\.|AIza|sk-)[a-z0-9_-]{15,}|\b(?:otp|password|mật khẩu|mat khau)\b/i.test(message)) {
     return { text: 'Để bảo vệ thông tin cá nhân, bạn hãy hỏi lại mà không kèm thông tin liên hệ, mật khẩu hoặc mã riêng tư.', mode: 'local' };
   }
   let intent;

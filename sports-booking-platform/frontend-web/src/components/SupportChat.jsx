@@ -118,7 +118,7 @@ export default function SupportChat({ simulation }) {
                 value={draft} placeholder="Ví dụ, pickleball tối mai…" onChange={e => setDraft(e.target.value)} />
               <button type="submit" disabled={busy || !draft.trim()} aria-label="Gửi câu hỏi"><Send size={18} /></button>
             </div>
-            <small>{!isDemo && 'Câu hỏi có thể được gửi đến OpenAI. '}Tránh gửi thông tin cá nhân, mật khẩu và mã QR.</small>
+            <small>{!isDemo && 'Câu hỏi có thể gửi đến Google Gemini hoặc OpenAI. '}Tránh gửi thông tin cá nhân, khóa API, mật khẩu và mã QR.</small>
           </form>
         </div>
       </dialog>
