@@ -22,6 +22,8 @@ npm run preview
 
 ## Các màn hình
 
+**Hỏi Sân Nhà** có mặt trên mọi trang, kể cả khi chưa đăng nhập. Thử “Sân bóng bàn ở Tân Bình ngày mai” rồi “Từ 18h”. Nút xóa ở đầu cửa sổ giúp bắt đầu tìm mới. Lịch trò chuyện chỉ tồn tại trong bộ nhớ của trang, tối đa 20 lượt và được xóa khi tải lại hoặc đổi người dùng. Câu trả lời ghi rõ khi AI hỗ trợ hiểu câu hỏi. Xem [cấu hình Gateway và chế độ tra cứu cục bộ](../README.md#trợ-lý-sân-nhà).
+
 | Trang | Chức năng |
 | --- | --- |
 | Tìm sân `/` | Bộ lọc môn, khu vực, ngày, giờ, tên sân, ngân sách, trong nhà, đánh giá; sắp xếp, bản đồ, lưu yêu thích. |

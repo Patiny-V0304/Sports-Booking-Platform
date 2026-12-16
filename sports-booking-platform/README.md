@@ -77,6 +77,24 @@ npm run dev
 
 Mở `http://127.0.0.1:5173`. Hướng dẫn chế độ dữ liệu mẫu và kết nối API nằm trong [frontend-web/README.md](frontend-web/README.md).
 
+## Trợ lý Sân Nhà
+
+Khách có thể mở **Hỏi Sân Nhà** ở góc dưới bên phải mà không cần đăng nhập. Thử hỏi “Tìm sân cầu lông ngày mai”, sau đó nhập “Quận 11 từ 18h dưới 125k”. Trợ lý giữ tiêu chí của lần tìm liền trước và hiển thị tối đa ba cụm sân, mỗi cụm một ca trống. Khi mở gợi ý, trang chi tiết kiểm tra lại ca trước khi chọn. Khách vẫn phải tự gửi yêu cầu.
+
+Ở chế độ live, đặt biến môi trường `OPENAI_API_KEY` cho tiến trình **api-gateway** rồi khởi động lại Gateway. Có thể nhập khóa bằng PowerShell trong terminal chạy Gateway sau khi đóng gói.
+
+```powershell
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
+java -jar api-gateway/target/api-gateway-1.0.0.jar
+```
+
+Không ghi khóa vào mã nguồn, tệp Vite hoặc biến `VITE_*`. Biến `SUPPORT_AI_MODEL` mặc định là `gpt-4.1-mini`. Nếu đổi model, hãy chọn model hỗ trợ [Structured Outputs qua Responses API](https://developers.openai.com/api/docs/guides/structured-outputs). Gọi API có thể phát sinh chi phí. Khi dùng địa chỉ web riêng, đặt `FRONTEND_ORIGIN` trùng với origin của frontend.
+
+- `POST /api/v1/support/chat` nhận `message` dài 1–500 ký tự và `previousTopic` tùy chọn. Gateway gửi câu hỏi hiện tại, tên chủ đề trước, ngày tại Việt Nam và hướng dẫn phân loại đến OpenAI với `store: false`. Ứng dụng không đính kèm JWT, lịch sử trò chuyện, hồ sơ hay vé. Bộ lọc chỉ nhận diện một số mẫu thông tin riêng tư, vì vậy khách nên tránh nhập dữ liệu nhạy cảm.
+- AI phân loại chủ đề và tách môn, khu vực, ngày, giờ bắt đầu sớm nhất và ngân sách mỗi ca. Lời hướng dẫn lấy từ nội dung có sẵn của Sân Nhà. Giá và ca trống lấy từ cùng nguồn dữ liệu với trang Tìm sân. Trợ lý không có quyền đặt, hủy hay xác nhận thanh toán.
+- Khi thiếu khóa, quá thời gian 8 giây, hết hạn mức hoặc dịch vụ AI gặp lỗi, trình duyệt dùng từ khóa và hướng dẫn có sẵn. Nếu API sân lỗi, trợ lý báo rõ chưa tải được lịch. Bản `npm run dev:demo` luôn tra cứu cục bộ bằng dữ liệu mẫu.
+- Gateway giới hạn 10 yêu cầu AI mỗi phút theo địa chỉ kết nối trực tiếp và 60 yêu cầu mỗi phút trên mỗi tiến trình. Với reverse proxy, nhiều khách có thể dùng chung một địa chỉ. Khi chạy nhiều bản sao, nên đặt hạn mức dùng chung tại proxy và theo dõi chi phí.
+
 ## Trước khi triển khai
 
 Profile `prod` yêu cầu `JWT_SECRET` (Gateway/Identity), `INTERNAL_API_KEY` (tất cả service), `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` (từng service có DB), `FRONTEND_ORIGIN` (Gateway), `PAYMENT_BANK_BIN`, `PAYMENT_BANK_NAME`, `PAYMENT_BANK_ACCOUNT_NUMBER`, `PAYMENT_BANK_ACCOUNT_NAME` (Booking). Các biến Spring chuẩn dùng để cấu hình Redis/RabbitMQ. Các URL liên dịch vụ có thể đổi qua `IDENTITY_SERVICE_URL`, `FACILITY_SERVICE_URL`, `BOOKING_SERVICE_URL` và biến cấu hình route Gateway.
