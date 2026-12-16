@@ -8,6 +8,10 @@ import {
   LayoutDashboard,
   CircleHelp,
   MapPin,
+  Mail,
+  Phone,
+  Facebook,
+  Youtube,
   ChevronDown,
   Menu,
   LogIn,
@@ -282,7 +286,6 @@ export default function App() {
           </Routes>
         </main>
 
-        {/* CLUBHOUSE FOOTER */}
         <footer className="site-footer">
           <div className="container">
             <div className="footer-grid">
@@ -291,33 +294,54 @@ export default function App() {
                 <p className="footer-desc">
                   Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP. Hồ Chí Minh.
                 </p>
+                <nav className="footer-social" aria-label="Mạng xã hội">
+                  <a href="https://facebook.com/" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+                    <Facebook size={19} aria-hidden="true" />
+                  </a>
+                  <a href="https://youtube.com/" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
+                    <Youtube size={21} aria-hidden="true" />
+                  </a>
+                  <a href="https://x.com/" target="_blank" rel="noopener noreferrer" aria-label="X">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                      <path fillRule="evenodd" d="M2 2h6.6l5.1 7.1L20 2h2l-7.4 8.4L23 22h-6.6l-5.5-7.6L4.2 22H2l8-9L2 2Zm3.1 1.6 12.1 16.8h2.7L7.8 3.6H5.1Z" />
+                    </svg>
+                  </a>
+                </nav>
               </div>
 
               <div className="footer-col">
-                <h4>Sổ tay ra sân</h4>
+                <h2>Khám phá</h2>
                 <div className="footer-links">
-                  <Link to="/tim-san">Tra cứu cụm sân trống</Link>
-                  <Link to="/lich-dat">Vé đặt sân &amp; QR check-in</Link>
-                  <Link to="/dong-doi">Bảng kèo tìm đồng đội</Link>
-                  <Link to="/yeu-thich">Danh sách sân quen</Link>
+                  <Link to="/tim-san">Tìm sân</Link>
+                  <Link to="/lich-dat">Lịch đặt</Link>
+                  <Link to="/dong-doi">Ghép đội</Link>
+                  <Link to="/yeu-thich">Sân đã lưu</Link>
                 </div>
               </div>
 
               <div className="footer-col">
-                <h4>Đối tác &amp; Quy chế</h4>
+                <h2>Đối tác &amp; hỗ trợ</h2>
                 <div className="footer-links">
                   <Link to="/quan-ly">Quản lý sân</Link>
-                  <button type="button" onClick={() => setHelpOpen(true)}>Chính sách cọc 40.000đ &amp; hoàn tiền</button>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: '#8f98ab' }}>
-                    <MapPin size={14} /> Cụm sân đối tác tại TP. Hồ Chí Minh
-                  </span>
+                  <button type="button" onClick={() => setHelpOpen(true)}>Đặt cọc &amp; hoàn tiền</button>
                 </div>
+              </div>
+
+              <div className="footer-col footer-contact">
+                <h2>Liên hệ</h2>
+                <address className="footer-links">
+                  <a href="tel:0908765617"><Phone size={17} aria-hidden="true" />0908765617</a>
+                  <a href="mailto:vyphan.patiny@gmail.com"><Mail size={17} aria-hidden="true" />vyphan.patiny@gmail.com</a>
+                  <a href="https://www.google.com/maps/search/?api=1&amp;query=Đông+Hoà%2C+TP+HCM" target="_blank" rel="noopener noreferrer">
+                    <MapPin size={17} aria-hidden="true" />Đông Hoà, TP HCM
+                  </a>
+                </address>
               </div>
             </div>
 
             <div className="footer-bottom">
               <span>© {new Date().getFullYear()} Sân Nhà</span>
-              <span>CẦU LÔNG · PICKLEBALL · BÓNG BÀN</span>
+              <span>Cầu lông · Pickleball · Bóng bàn</span>
             </div>
           </div>
         </footer>

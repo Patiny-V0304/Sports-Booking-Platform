@@ -113,11 +113,27 @@ main { flex: 1; }
   position: sticky;
   top: 0;
   z-index: 990;
-  background: rgba(255,255,255,.96);
-  backdrop-filter: blur(16px);
-  transition: box-shadow .2s;
+  background-color: white;
+  transition: background-color .24s ease, box-shadow .24s ease;
 }
-.site-header.scrolled { box-shadow: var(--shadow-sm); }
+.site-header.scrolled {
+  background-color: rgb(255 255 255 / 93%);
+  box-shadow: 0 4px 18px rgb(6 47 38 / 7%);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-header.scrolled {
+    background-color: rgb(255 255 255 / 78%);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(16px) saturate(135%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-header.scrolled {
+    background-color: white;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 .header-inner {
   max-width: var(--container);
   padding-inline: 24px;
@@ -2185,33 +2201,50 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
   font-weight: 700;
 }
 
-/* ================= CLUBHOUSE FOOTER ================= */
+/* Footer */
 .site-footer {
   background: var(--footer-bg);
   color: #d1dfdb;
   padding: 52px 0 30px;
   margin-top: auto;
-  border-top: 2px solid var(--ink);
 }
 .footer-grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
-  gap: 36px;
+  grid-template-columns: 1.35fr .75fr .95fr minmax(245px, 1fr);
+  gap: 32px;
   padding-bottom: 34px;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.14);
+  border-bottom: 1px solid rgb(255 255 255 / 15%);
 }
 .footer-brand .brand-mark { filter: brightness(0) invert(1); }
 .footer-brand .brand-title { color: white; }
-.footer-desc { margin: 14px 0 0; font-size: 0.87rem; color: #b6c8c3; max-width: 370px; }
-.footer-col h4 {
-  color: var(--pure-white);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  margin-bottom: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.footer-desc { margin: 14px 0 18px; font-size: .87rem; color: #b6c8c3; max-width: 320px; }
+.footer-social { display: flex; gap: 10px; }
+.footer-social a {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  color: white;
+  transition: color .18s, background-color .18s;
 }
-.footer-links { display: flex; flex-direction: column; gap: 9px; font-size: 0.87rem; }
+.footer-social a:hover, .footer-social a:focus-visible {
+  background-color: var(--lime);
+  color: var(--club-dark);
+}
+.site-footer :focus-visible { outline-color: var(--lime); }
+.footer-col h2 {
+  color: white;
+  font-size: 1.03rem;
+  margin: 10px 0 18px;
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: .87rem; font-style: normal; }
+.footer-contact .footer-links { gap: 15px; }
+.footer-contact svg { color: var(--lime); }
 .footer-links a,
 .footer-links button {
   color: #d1dfdb;
@@ -2221,20 +2254,20 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
   text-align: left;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 11px;
+  overflow-wrap: anywhere;
   transition: color 0.18s;
 }
 .footer-links a:hover,
-.footer-links button:hover { color: var(--amber); }
+.footer-links button:hover { color: var(--lime); }
 .footer-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding-top: 22px;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: #858ea1;
+  padding: 22px 56px 0 0;
+  font-size: .8rem;
+  color: #acbfb9;
   flex-wrap: wrap;
 }
 
@@ -2304,7 +2337,11 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
   }
   .bk-step span:not(.bk-step-circle) { display: none; }
   .bk-step.active span:not(.bk-step-circle) { display: inline; }
-  .footer-grid { grid-template-columns: minmax(0, 1fr); }
+  .site-footer { padding: 34px 0 26px; }
+  .footer-grid { gap: 26px 14px; padding-bottom: 26px; }
+  .footer-brand, .footer-contact { grid-column: 1 / -1; }
+  .footer-col h2 { margin: 0 0 14px; font-size: .95rem; }
+  .footer-bottom { gap: 4px; }
   .home-search { --inset: 24px; padding-top: 4px; }
   .home-cover { min-height: 278px; border-radius: 20px; }
   .home-cover img { width: 86%; object-position: 64% 30%; }
