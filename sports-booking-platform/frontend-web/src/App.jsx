@@ -50,7 +50,7 @@ function initialSession() {
 export default function App() {
   const paymentRuntime = useLoad(() => (isDemo ? null : api.paymentConfig()), []);
   const [user, setUser] = useState(initialSession);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [payment, setPayment] = useState(null);
@@ -73,7 +73,7 @@ export default function App() {
     const value = { ...session, mode: isDemo ? 'demo' : 'live' };
     sessionStorage.setItem('sannha-session', JSON.stringify(value));
     setUser(value);
-    setAuthOpen(false);
+    setAuthMode(null);
   }
   function logout() {
     sessionStorage.removeItem('sannha-session');
@@ -111,7 +111,7 @@ export default function App() {
   useEffect(() => {
     const expire = () => {
       setUser(null);
-      setAuthOpen(true);
+      setAuthMode('login');
       notify('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', true);
     };
     window.addEventListener('sannha-session-expired', expire);
@@ -125,7 +125,7 @@ export default function App() {
     notify,
     favorites,
     toggleFavorite,
-    openAuth: () => setAuthOpen(true),
+    openAuth: () => setAuthMode('login'),
     openHelp: () => setHelpOpen(true),
     openPayment: setPayment,
     version,
@@ -191,7 +191,7 @@ export default function App() {
                   <ChevronDown size={14} />
                 </Link>
               ) : (
-                <button className="button primary login-btn" type="button" onClick={() => setAuthOpen(true)}>
+                <button className="button primary login-btn" type="button" onClick={() => setAuthMode('login')}>
                   <UserRound size={17} />
                   <span>Đăng nhập</span>
                 </button>
@@ -249,7 +249,7 @@ export default function App() {
                   <button
                     className="button secondary full-width"
                     type="button"
-                    onClick={() => { setMenuOpen(false); setAuthOpen(true); }}
+                    onClick={() => { setMenuOpen(false); setAuthMode('login'); }}
                   >
                     <LogIn size={16} /> Đăng nhập / Đăng ký
                   </button>
@@ -347,8 +347,9 @@ export default function App() {
         </footer>
       </div>
 
-      <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation} />
-      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
+        role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />
+      {authMode && <AuthModal registerOwner={authMode === 'registerOwner'} onClose={() => setAuthMode(null)} />}
       {helpOpen && (
         <Modal title="Quy chế đặt sân & hoàn cọc 40.000đ" onClose={() => setHelpOpen(false)}>
           <div className="help-steps">
@@ -389,9 +390,9 @@ export default function App() {
   );
 }
 
-function AuthModal({ onClose }) {
+export function AuthModal({ onClose, registerOwner = false }) {
   const { login, notify } = useApp();
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(registerOwner);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -412,7 +413,9 @@ function AuthModal({ onClose }) {
 
   return (
     <Modal title={register ? 'Tạo tài khoản Sân Nhà' : 'Đăng nhập Sân Nhà'} onClose={onClose}>
-      <p className="modal-description">Lưu sân quen, nhận vé QR check-in và tham gia bảng kèo ghép đội.</p>
+      <p className="modal-description">{registerOwner
+        ? 'Với vai trò Đối tác chủ sân, bạn có thể đăng ký cụm sân và quản lý lịch đặt.'
+        : 'Lưu sân quen, nhận vé QR check-in và tham gia bảng kèo ghép đội.'}</p>
       {isDemo ? (
         <>
           <div className="auth-illustration">
@@ -474,7 +477,7 @@ function AuthModal({ onClose }) {
           {register && (
             <label>
               Vai trò tài khoản
-              <select name="role">
+              <select name="role" defaultValue={registerOwner ? 'FACILITY_MANAGER' : 'PLAYER'}>
                 <option value="PLAYER">Người chơi (Đặt sân &amp; ghép đội)</option>
                 <option value="FACILITY_MANAGER">Đối tác chủ sân</option>
               </select>

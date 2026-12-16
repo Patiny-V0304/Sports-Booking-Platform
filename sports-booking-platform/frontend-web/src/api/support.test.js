@@ -4,6 +4,50 @@ import { answerQuestion, localIntent } from './support.js';
 import { addDays, today } from './domain.js';
 import { demo } from './demo.js';
 
+test('owner sign-up opens the right form even when a provider would return OTHER', async () => {
+  let calls = 0;
+  const interpret = async () => { calls++; return { topic: 'OTHER' }; };
+  for (const text of ['tôi muốn đăng kí chủ sân', 'Đăng ký làm chủ sân', 'dk chu san', 'tạo tài khoản đối tác chủ sân', 'làm sao để trở thành chủ sân?']) {
+    const answer = await answerQuestion(text, null, { interpret });
+    assert.equal(answer.action.type, 'registerOwner');
+    assert.match(answer.text, /Đối tác chủ sân/);
+    assert.equal(answer.topic, 'ACCOUNT');
+  }
+  assert.equal(calls, 0);
+  assert.equal(localIntent('đăng kí tài khoản người chơi').ownerStep, undefined);
+  assert.equal(localIntent('Chủ sân hủy thì có được hoàn tiền không?').topic, 'CANCEL');
+});
+
+test('owner follow-ups use the current step and distinguish the signed-in role and demo', async () => {
+  const signup = await answerQuestion('Đăng ký chủ sân', null, {});
+  const documents = await answerQuestion('Cần giấy tờ gì?', signup, {});
+  assert.match(documents.text, /giấy phép kinh doanh/);
+  const schedule = await answerQuestion('Sau khi được duyệt thì sao?', documents, {});
+  assert.match(schedule.text, /Mở sân con & khung giờ/);
+  assert.equal(schedule.action.to, '/quan-ly');
+  const manager = await answerQuestion('Đăng ký chủ sân', null, { role: 'FACILITY_MANAGER' });
+  assert.match(manager.text, /Đăng ký cụm sân mới/);
+  assert.equal(manager.action.to, '/quan-ly');
+  const player = await answerQuestion('Đăng ký chủ sân', null, { role: 'PLAYER' });
+  assert.equal(player.action.to, '/tai-khoan');
+  assert.match(player.text, /Đăng xuất/);
+  const sample = await answerQuestion('Đăng ký chủ sân', null, { demo: true });
+  assert.match(sample.text, /Chủ sân mẫu/);
+  assert.notEqual(sample.action.type, 'registerOwner');
+});
+
+test('OTHER defers to a known local guide or search and does not force an irrelevant link', async () => {
+  const interpret = async () => ({ topic: 'OTHER' });
+  const answer = await answerQuestion('Tôi muốn đổi lịch', null, { interpret });
+  assert.equal(answer.topic, 'RESCHEDULE');
+  assert.equal(answer.mode, 'local');
+  const search = await answerQuestion('Tìm sân cầu lông 6h tối mai', null, { interpret, facilities: demo.facilities });
+  assert.equal(search.filters.time, '18:00');
+  assert.equal(search.filters.date, addDays(today(), 1));
+  const unknown = await answerQuestion('abcxyz', null, { interpret });
+  assert.equal(unknown.action, undefined);
+});
+
 test('Vietnamese visitor questions work with accents, abbreviations and date rollover', () => {
   assert.deepEqual(localIntent('Cau long Q.10 ngay mai tu 18h30 duoi 150.000đ', '2026-12-31'), {
     topic: 'SEARCH', sport: 'BADMINTON', area: 'Quận 10', date: '2027-01-01', time: '18:30', maxPrice: 150000,

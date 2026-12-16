@@ -15,10 +15,18 @@ globalThis.localStorage = globalThis.sessionStorage = {
 };
 const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
 try {
-  const { default: App } = await server.ssrLoadModule('/src/App.jsx');
+  const { default: App, AuthModal } = await server.ssrLoadModule('/src/App.jsx');
+  const { AppContext } = await server.ssrLoadModule('/src/context.jsx');
+  const { answerQuestion } = await server.ssrLoadModule('/src/api/support.js');
   const { isDemo, enrichFacility } = await server.ssrLoadModule('/src/api/client.js');
   const { CourtCard } = await server.ssrLoadModule('/src/components/ui.jsx');
   if (isDemo) throw new Error('Default frontend must connect to the live API. Use npm run dev:demo for sample data.');
+  const signup = await answerQuestion('tôi muốn đăng kí chủ sân', null, {});
+  const renderAuth = (registerOwner = false) => renderToString(
+    createElement(AppContext.Provider, { value: {} }, createElement(AuthModal, { registerOwner })));
+  assert.match(renderAuth(signup.action.type === 'registerOwner'), /<option[^>]*value="FACILITY_MANAGER"[^>]*selected/);
+  assert.ok(!renderAuth().includes('name="role"'));
+  console.log('Render OK owner registration and default login');
   for (const venue of venues) {
     const facility = enrichFacility({ ...venue, id: venue.liveId }, []);
     assert.equal(facility.image, venue.image);

@@ -92,7 +92,7 @@
   border-color: transparent;
   border-radius: 16px 16px 4px;
 }
-.support-prompts { display: grid; gap: 8px; margin-top: 16px; }
+.support-prompts { display: grid; gap: 7px; margin-top: 13px; }
 .support-prompts button, .support-match, .support-link {
   display: flex;
   align-items: center;
@@ -102,14 +102,25 @@
   font-weight: 700;
   text-align: left;
 }
-.support-prompts button, .support-match {
+.support-chat .support-prompts button, .support-match {
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--white);
   border: 1px solid var(--cobalt-100);
   border-radius: 12px;
 }
-.support-prompts button:hover, .support-match:hover { background: var(--cobalt-50); }
+.support-chat .support-prompts button:hover, .support-match:hover { background: var(--cobalt-50); }
+.support-chat .support-owner {
+  display: flex;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 9px 14px;
+  background: var(--primary);
+  color: white;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.support-chat .support-owner:hover { background: var(--primary-600); }
 .support-match, .support-link { margin-top: 10px; }
 .support-match span { flex: 1; }
 .support-match small { display: block; font-weight: 500; color: var(--ink-soft); font-size: .76rem; }
@@ -118,7 +129,7 @@
 .support-chat form div { display: flex; align-items: center; gap: 8px; }
 .support-chat form input { min-width: 0; flex: 1; padding: 10px 12px; font-size: 16px; border: 1px solid var(--line-strong); border-radius: 12px; }
 .support-chat form button { background: var(--cobalt); color: white; width: 44px; height: 44px; border-radius: 13px; }
-.support-chat form small, .support-source { display: block; margin-top: 8px; font-size: .7rem; color: var(--ink-soft); line-height: 1.4; }
+.support-source { display: block; margin-top: 8px; font-size: .7rem; color: var(--ink-soft); line-height: 1.4; }
 @media (max-width: 1610px) {
   .support-launch { width: 50px; height: 50px; padding: 0; }
   .support-launch span { display: none; }
