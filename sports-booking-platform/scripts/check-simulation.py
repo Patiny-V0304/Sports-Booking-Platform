@@ -106,11 +106,124 @@ def seed_venues():
             actual = {(s["courtName"], int(s["startTime"][:2])): s["price"] for s in listed}
             check(f"{owner} court names and prices on {date}",
                   len(listed) == len(expected) and expected == actual)
+    return catalog["venues"]
+
+
+def seed_activity(venues, admin):
+    """Create sample player activity through the isolated gateway, once per fixture."""
+    config = request("/payments/config")
+    check("manual payment simulation only", config.get("simulation") is True
+          and config.get("configured") and config.get("provider") == "VIETQR_MANUAL")
+    players = {}
+    for n in range(1, 51):
+        email = f"player{n:02}@sannha.test"
+        token = login(email)
+        profile = request("/users/me", token)
+        if profile["role"] != "PLAYER" or profile["email"] != email or not profile["sportProfiles"]:
+            raise RuntimeError(f"Unexpected player profile: {email}")
+        players[n] = token, profile
+    check("50 active players with sport profiles", len(players) == 50)
+    for account in ("banned", "banned02"):
+        request("/auth/login", method="POST", body={
+            "phoneOrEmail": account + "@sannha.test", "password": "SanNha@123456",
+        }, expected=403)
+    print("PASS both banned accounts rejected", flush=True)
+
+    owners = {v["owner"]: login(v["owner"] + "@sannha.test") for v in venues}
+    by_id = {v["id"]: v for v in venues}
+    now = datetime.now(TZ)
+    today = now.date()
+    offsets = (1, 0 if now.hour < 16 else 4, 2, 3, 5)
+    # An unconfirmed request is still shown as AVAILABLE. Leave those slots alone.
+    requested = set(sql("booking_db", "SELECT slot_id FROM bookings WHERE status='REQUESTED'").splitlines())
+
+    def pick(venue, day, hour, price=None):
+        slots = request(f"/facilities/{venue['liveId']}/slots?playDate={day}")
+        options = [s for s in slots if s["status"] == "AVAILABLE" and s["slotId"] not in requested
+                   and s["sportType"] == venue["sports"][0] and (price is None or price == s["price"])]
+        if not options:
+            raise RuntimeError(f"No available slot for {venue['slug']} on {day}")
+        return min(options, key=lambda s: (abs(int(s["startTime"][:2]) - hour), s["courtName"]))
+
+    for n, (token, profile) in players.items():
+        group, index = divmod(n - 1, 12)
+        venue = by_id[f"demo-{index + 1}"]
+        # Hosts play tomorrow. Guests play separately today or on a later day.
+        day = today + timedelta(days=offsets[group])
+        host = group == 0
+        history = {b["note"]: b for b in request("/bookings/mine", token)
+                   if b["facilityId"] == venue["liveId"]}
+
+        def reservation(label, play_date, hour, matchmaking=False):
+            note = f"Sân Nhà · {label} mẫu · player{n:02}"
+            if note in history:
+                return history[note]
+            slot = pick(venue, play_date, hour)
+            return request("/bookings", token, "POST", {
+                "slotId": slot["slotId"], "contactName": profile["fullName"],
+                "contactPhone": profile["phone"], "note": note, "hasMatchmaking": matchmaking,
+            }, expected=201)["booking"]
+
+        if host:
+            cancelled = reservation("Hủy lịch", today + timedelta(days=6), 10)
+            if cancelled["status"] == "REQUESTED":
+                request(f"/bookings/{cancelled['id']}/cancel", token, "POST", {"cancelReason": "USER_CANCEL"})
+
+        change_time = group == 3 and index < 8
+        booking = reservation("Lịch tập", day, 17 if change_time else 17 + (index + group) % 4, host)
+        path = "/bookings/" + booking["id"]
+        if booking["status"] == "REQUESTED":
+            booking = request(path + "/confirm", owners[venue["owner"]], "POST", {})
+        if booking["status"] == "PENDING":
+            payment = request(path + "/payment", token, "POST", {})
+            if payment.get("simulation") is not True or payment["purpose"] != "DEPOSIT" or payment["amount"] != 40000:
+                raise RuntimeError("Expected simulated deposit")
+            order = payment["orderId"]
+            request(f"/payments/bank/{order}/report", token, "POST", {})
+            request(f"/admin/bank-transfers/{order}", admin, "POST", {
+                "status": "CONFIRMED", "bankTransactionRef": "SIM-" + order, "receivedAmount": 40000,
+            })
+            booking = request(path, token)
+        # Respect changes made by testers after the initial run.
+        if booking["status"] != "BOOKED" or booking["playDate"] < today.isoformat():
+            continue
+        if change_time and not booking["rescheduleCount"] and booking["playDate"] > today.isoformat():
+            replacement = pick(venue, booking["playDate"], 18, booking["courtPrice"])
+            request(path + "/reschedule?newSlotId=" + replacement["slotId"], token, "PUT")
+        if host and booking["playDate"] > today.isoformat():
+            seed_room(booking, token, profile, players[n + 12][0], index)
+        if n % 10 == 0:
+            print(f"Processed {n} players", flush=True)
+
+    counts = sql("booking_db", """
+        SELECT count(*), count(DISTINCT booker_id), count(DISTINCT note)
+        FROM bookings WHERE note ~ '^Sân Nhà · (Lịch tập|Hủy lịch) mẫu · player[0-9]{2}$';
+    """)
+    check("50 unique players, 50 practice bookings and 12 cancellation examples", counts == "62|50|62")
+
+
+def seed_room(booking, token, profile, guest, index):
+    if any(lobby["bookingId"] == booking["id"] for lobby in request("/lobbies/mine", token)):
+        return
+    sport = booking["sportType"]
+    level = next(p["skillLevel"] for p in profile["sportProfiles"] if p["sportType"] == sport)
+    recruits = 1 if sport == "TABLE_TENNIS" else 3
+    lobby = request("/lobbies", token, "POST", {
+        "bookingId": booking["id"], "sportType": sport, "requiredSkillLevel": level,
+        "maxRecruits": recruits, "shareAmountPerPerson": int(booking["courtPrice"]) // (recruits + 1),
+        "hostVietqrUrl": "https://example.com/simulation-only.png",
+    }, expected=201)
+    room = "/lobbies/" + lobby["id"]
+    member = request(room + "/join", guest, "POST", {}, expected=201)
+    if recruits > 1 and index % 2 == 0:
+        request(f"{room}/members/{member['userId']}/approval?decision=APPROVED", token, "PUT")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seed-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--seed-only", action="store_true")
+    mode.add_argument("--seed-activity", action="store_true", help="Seed players, bookings and lobbies without running payment tests")
     args = parser.parse_args()
     if not (STATE / "processes.json").exists():
         raise RuntimeError("No owned simulation environment is recorded. Start scripts/start-simulation.ps1 first.")
@@ -139,7 +252,10 @@ def main():
         raise RuntimeError("Unexpected simulation JWT algorithm")
     expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
-    seed_venues()
+    venues = seed_venues()
+    if args.seed_activity:
+        seed_activity(venues, admin)
+        return
     facilities = request("/facilities/mine", owner)
     facility = next((item for item in facilities if item["name"] == "San mo phong thanh toan"), None)
     if facility is None:
