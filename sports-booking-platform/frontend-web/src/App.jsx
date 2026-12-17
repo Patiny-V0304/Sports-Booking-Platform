@@ -150,11 +150,9 @@ export default function App() {
           <div className="header-inner">
             <div className="header-brand-group">
               <Brand />
-              {(isDemo || paymentRuntime.data?.simulation) && (
-                <span className="demo-pill">
-                  {isDemo ? 'Bản trải nghiệm' : 'Thanh toán mô phỏng'}
-                </span>
-              )}
+              <span className="brand-tagline">
+                {isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
+              </span>
             </div>
 
             <nav className="main-nav" aria-label="Điều hướng chính">
