@@ -232,6 +232,9 @@ public class MatchmakingService {
      */
     @Transactional
     public void submitPostMatchReviews(UUID reviewerId, PostMatchReviewRequest req) {
+        if (req.facilityReview() == null && (req.anonymousPlayerReviews() == null || req.anonymousPlayerReviews().isEmpty())) {
+            throw new IllegalArgumentException("Hãy chọn nội dung đánh giá");
+        }
         BookingInfoDto booking = bookingClient.getBookingById(req.bookingId());
         if (booking.status() != BookingStatus.COMPLETED) {
             throw new IllegalStateException("Chỉ được phép gửi đánh giá sau khi trận đấu đã hoàn tất (COMPLETED)");
@@ -266,8 +269,12 @@ public class MatchmakingService {
             }
         }
         if (req.facilityReview() != null) {
-            facilityClient.submitFacilityReview(booking.facilityId(), new FacilityReviewInternalRequest(
-                    booking.id(), reviewerId, req.facilityReview().starRating(), req.facilityReview().comment()));
+            try {
+                facilityClient.submitFacilityReview(booking.facilityId(), new FacilityReviewInternalRequest(
+                        booking.id(), reviewerId, req.facilityReview().starRating(), req.facilityReview().comment()));
+            } catch (feign.FeignException.Conflict duplicate) {
+                throw new IllegalStateException("Bạn đã đánh giá sân cho vé này rồi.");
+            }
         }
     }
 

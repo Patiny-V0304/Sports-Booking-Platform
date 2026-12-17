@@ -1,5 +1,6 @@
 package com.sportsplatform.facility;
 import com.sportsplatform.facility.entity.*;
+import com.sportsplatform.facility.dto.CreateFacilityReviewRequest;
 import com.sportsplatform.facility.repository.*;
 import com.sportsplatform.facility.service.*;
 import com.sportsplatform.common.enums.SportTypeEnum;
@@ -22,13 +23,14 @@ import static org.assertj.core.api.Assertions.*;
 class FacilityReservationTest {
     @Autowired FacilityService service;
     @Autowired FacilityRepository facilities;
+    @Autowired FacilityReviewRepository reviews;
     @Autowired CourtRepository courts;
     @Autowired CourtSlotRepository slots;
     @MockitoBean SlotLockService redis;
     CourtSlot slot;
     UUID reservation = UUID.randomUUID();
     @BeforeEach void setup() {
-        slots.deleteAll(); courts.deleteAll(); facilities.deleteAll();
+        reviews.deleteAll(); slots.deleteAll(); courts.deleteAll(); facilities.deleteAll();
         Facility facility = facilities.save(Facility.builder().managerId(UUID.randomUUID()).name("Test court")
             .address("Ho Chi Minh City").latitude(new BigDecimal("10.8")).longitude(new BigDecimal("106.7"))
             .businessLicenseUrl("https://example.com/license").status("ACTIVE").build());
@@ -37,6 +39,45 @@ class FacilityReservationTest {
             .startTime(LocalTime.of(18, 0)).endTime(LocalTime.of(19, 0)).price(new BigDecimal("120000")).build());
         when(redis.tryLockSlot(any(), any())).thenReturn(true);
     }
+    @Test void concurrentReviewsUpdateMeanAndPrivateHistory() throws Exception {
+        var id = slot.getCourt().getFacility().getId();
+        var a = new CreateFacilityReviewRequest(UUID.randomUUID(), UUID.randomUUID(), 5, "  Sân đẹp  ");
+        var b = new CreateFacilityReviewRequest(UUID.randomUUID(), UUID.randomUUID(), 2, " ");
+        assertThat(service.reviews(id, null, 0).total()).isZero();
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var tasks = List.of(a, b).stream().map(r -> pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                service.addFacilityReview(id, r);
+                return true;
+            })).toList();
+            for (var task : tasks) assertThat(task.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThatThrownBy(() -> service.addFacilityReview(id, a)).isInstanceOf(IllegalStateException.class);
+        var page = service.reviews(id, 5, 0);
+        assertThat(page.counts()).containsExactly(0, 1, 0, 0, 1);
+        assertThat(page.total()).isEqualTo(2);
+        assertThat(page.ratingAvg()).isEqualByComparingTo("3.50");
+        assertThat(page.items()).singleElement().satisfies(r -> assertThat(r.comment()).isEqualTo("Sân đẹp"));
+        assertThat(service.myReviews(a.userId())).singleElement().satisfies(r -> assertThat(r.bookingId()).isEqualTo(a.bookingId()));
+        assertThat(service.myReviews(b.userId()).getFirst().comment()).isNull();
+        assertThat(service.myReviews(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test void reviewPaginationAndVisibility() {
+        var id = slot.getCourt().getFacility().getId();
+        for (int n = 0; n < 6; n++) service.addFacilityReview(id,
+                new CreateFacilityReviewRequest(UUID.randomUUID(), UUID.randomUUID(), 4, "Test " + n));
+        var first = service.reviews(id, null, 0);
+        var second = service.reviews(id, null, 1);
+        assertThat(first.items()).hasSize(5).doesNotContainAnyElementsOf(second.items());
+        assertThat(second.items()).hasSize(1);
+        assertThatThrownBy(() -> service.reviews(id, 6, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.reviews(id, 2, -1)).isInstanceOf(IllegalArgumentException.class);
+        service.approveOrRejectFacility(id, "REJECTED");
+        assertThatThrownBy(() -> service.reviews(id, null, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void onlyOneConcurrentReservationSucceeds() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);

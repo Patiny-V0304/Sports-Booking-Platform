@@ -271,11 +271,35 @@ def check_contention(owner, player, facility_id, day, slot_id):
           request(f"/bookings/{pending}", player)["cancelReason"] == "PAYMENT_TIMEOUT" and slot_status() == "AVAILABLE")
 
 
+def check_reviews(booking, player, member):
+    facility = f"/facilities/{booking['facilityId']}"
+    path = facility + "/reviews"
+    before = request(path)
+    review = {"bookingId": booking["id"], "facilityReview": {"starRating": 4, "comment": "  Simulation review  "}}
+    request("/facilities/reviews/mine", expected=401)
+    request("/reviews/post-match", member, "POST", review, expected=403)
+    for invalid in ({"starRating": 6}, {"starRating": 4, "comment": "x" * 501}):
+        request("/reviews/post-match", player, "POST", dict(review, facilityReview=invalid), expected=400)
+    request("/reviews/post-match", player, "POST", review, expected=201)
+    request("/reviews/post-match", player, "POST", review, expected=409)
+    after = request(path + "?stars=4&page=0")
+    check("verified reviews count once and update the public score",
+          after["total"] == before["total"] + 1 and after["counts"][3] == before["counts"][3] + 1
+          and after["ratingAvg"] == request(facility)["ratingAvg"])
+    check("public feedback does not include booking or player information",
+          after["items"][0]["comment"] == "Simulation review"
+          and all(item["starRating"] == 4 and set(item) <= {"id", "starRating", "comment", "createdAt"} for item in after["items"]))
+    check("only the author can link the review to a ticket",
+          any(r["bookingId"] == booking["id"] for r in request("/facilities/reviews/mine", player))
+          and all(r["bookingId"] != booking["id"] for r in request("/facilities/reviews/mine", member)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--seed-only", action="store_true")
     mode.add_argument("--check-contention", action="store_true", help="Check simultaneous confirmations and timeout recovery")
+    mode.add_argument("--check-reviews", action="store_true", help="Complete one simulated booking and test court reviews")
     mode.add_argument("--seed-activity", action="store_true", help="Seed players, bookings and lobbies without running payment tests")
     args = parser.parse_args()
     if not (STATE / "processes.json").exists():
@@ -305,7 +329,7 @@ def main():
         raise RuntimeError("Unexpected simulation JWT algorithm")
     expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
-    if not args.check_contention:
+    if not (args.check_contention or args.check_reviews):
         venues = seed_venues()
     if args.seed_activity:
         seed_activity(venues, admin)
@@ -336,7 +360,7 @@ def main():
         request(f"/facilities/{facility_id}/courts", owner, "POST", {"courtName":"San A1 - trai nghiem","sportType":"BADMINTON","slots":demo_slots}, expected=201)
     day = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
     slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
-    required_slots = 1 if args.seed_only or args.check_contention else 6
+    required_slots = 1 if args.seed_only or args.check_contention or args.check_reviews else 6
     if sum(item["status"] == "AVAILABLE" and item["courtName"] == "ZZ - kiem thu API" for item in slots) < required_slots:
         request(f"/facilities/{facility_id}/courts", owner, "POST", {
             "courtName": "ZZ - kiem thu API", "sportType": "BADMINTON",
@@ -379,6 +403,25 @@ def main():
         sql("booking_db", f"UPDATE bookings SET {values} WHERE id='{booking_id}';")
         sql("facility_db", f"UPDATE court_slots SET {values} WHERE id='{slot_id}';")
 
+    def complete(booking):
+        now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
+        midnight = now.replace(hour=0, minute=0, second=0)
+        schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
+        request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
+        payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
+        check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
+        request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
+        request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":80000})
+        schedule(booking, max(midnight, now - timedelta(minutes=30)), now - timedelta(seconds=1))
+        request(f"/bookings/{booking['id']}/complete", owner, "POST", {})
+
+    if args.check_reviews:
+        booking = create_booking()
+        request("/reviews/post-match", player, "POST", {"bookingId": booking["id"], "facilityReview": {"starRating": 5}}, expected=409)
+        complete(booking)
+        check_reviews(booking, player, login("player02@sannha.test"))
+        return
+
     initial = balance()
     booking = create_booking(matchmaking=True)
     member = login("player02@sannha.test")
@@ -403,16 +446,7 @@ def main():
     check("payment order remains confirmed", existing["status"] == "CONFIRMED")
     check("deposit retry is idempotent", Decimal(str(request(f"/bookings/{booking['id']}", player)["depositPaid"])) == 40000)
     request(f"/bookings/{booking['id']}/cancel", other_owner, "POST", {"cancelReason": "OWNER_CANCEL"}, expected=403)
-    now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
-    midnight = now.replace(hour=0, minute=0, second=0)
-    schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
-    request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
-    payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
-    check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
-    request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
-    request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":80000})
-    schedule(booking, max(midnight, now - timedelta(minutes=30)), now - timedelta(seconds=1))
-    request(f"/bookings/{booking['id']}/complete", owner, "POST", {})
+    complete(booking)
     for attempt in range(30):
         rooms = request("/lobbies/mine", member)
         if any(item["id"] == lobby["id"] and item["status"] == "COMPLETED" for item in rooms):
@@ -443,6 +477,7 @@ def main():
     refund = next(r for r in request("/admin/bank-refunds", admin) if r["bookingCode"] == booking["bookingCode"])
     request(f"/admin/bank-refunds/{refund['id']}", admin, "POST", {"transferReference":"SIMREFUND"+uuid.uuid4().hex})
     check("admin refund recording updates customer refund status", request(f"/bookings/{booking['id']}", player)["refundStatus"] == "SUCCESS")
+    now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
     booking = create_booking()
     schedule(booking, now + timedelta(hours=1), now + timedelta(hours=2))
     request(f"/bookings/{booking['id']}/cancel", player, "POST", {"cancelReason": "USER_CANCEL"})

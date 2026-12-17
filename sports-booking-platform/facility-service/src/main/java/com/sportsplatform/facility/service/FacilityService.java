@@ -255,23 +255,48 @@ public class FacilityService {
      */
     @Transactional
     public void addFacilityReview(UUID facilityId, CreateFacilityReviewRequest req) {
+        // Serialize updates of the cached mean, including simultaneous reviews from different players.
+        Facility facility = facilityRepository.findLockedById(facilityId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
         if (facilityReviewRepository.existsByBookingId(req.bookingId())) {
             throw new IllegalStateException("Đơn đặt sân này đã được đánh giá trước đó");
         }
-        Facility facility = facilityRepository.findById(facilityId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
 
         FacilityReview review = FacilityReview.builder()
                 .facility(facility)
                 .bookingId(req.bookingId())
                 .userId(req.userId())
                 .starRating(req.starRating())
-                .comment(req.comment())
+                .comment(req.comment() == null || req.comment().isBlank() ? null : req.comment().strip())
                 .build();
         facilityReviewRepository.save(review);
 
         Double avg = facilityReviewRepository.calculateAverageRating(facilityId);
         facility.setRatingAvg(BigDecimal.valueOf(avg).setScale(2, RoundingMode.HALF_UP));
         facilityRepository.save(facility);
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public FacilityReviews reviews(UUID facilityId, Integer stars, int page) {
+        int size = 5;
+        if (page < 0 || page > Integer.MAX_VALUE / size || (stars != null && (stars < 1 || stars > 5))) {
+            throw new IllegalArgumentException("Trang hoặc mức sao không hợp lệ");
+        }
+        Facility facility = getActiveFacility(facilityId);
+        long[] counts = new long[5];
+        long total = 0;
+        for (var row : facilityReviewRepository.distribution(facilityId)) {
+            counts[row.getStars() - 1] = row.getVotes();
+            total += row.getVotes();
+        }
+        var items = facilityReviewRepository.latest(facilityId, stars, org.springframework.data.domain.PageRequest.of(page, size))
+                .stream().map(r -> new FacilityReviews.Item(r.getId(), r.getStarRating(), r.getComment(), r.getCreatedAt())).toList();
+        return new FacilityReviews(facility.getRatingAvg(), total, counts, page, size, items);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FacilityReviews.Mine> myReviews(UUID userId) {
+        return facilityReviewRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(r -> new FacilityReviews.Mine(r.getBookingId(), r.getStarRating(), r.getComment())).toList();
     }
 }

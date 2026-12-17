@@ -473,7 +473,7 @@ export function ManagementPage() {
                                 <button
                                   type="button"
                                   className="button secondary compact"
-                                  disabled={isDemo || !ownerActionAvailable(b, 'complete')}
+                                  disabled={!ownerActionAvailable(b, 'complete')}
                                   title="Chỉ hoàn tất sau giờ chơi và khi đã nhận đủ tiền"
                                   onClick={() => action(b, 'complete')}
                                 >

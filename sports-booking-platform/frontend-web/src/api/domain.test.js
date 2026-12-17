@@ -76,6 +76,29 @@ test('multi-sport facilities show the price of the selected sport', () => {
   ] };
   assert.equal(filterFacilities([f], { sport: 'BADMINTON' })[0].price, 140000);
 });
+test('only completed tickets get one review and public feedback omits ticket and player identifiers', async () => {
+  const { f, booking } = await create();
+  await assert.rejects(demo.reviewFacility(booking.id, 5));
+  await assert.rejects(demo.completeBooking(booking.id));
+  const data = JSON.parse(memory.get('sannha-demo-v2'));
+  Object.assign(data.bookings[0], { status: 'CHECKED_IN', playDate: addDays(today(), -1),
+    depositPaid: booking.depositAmount, balancePaid: booking.remainingAmount });
+  memory.set('sannha-demo-v2', JSON.stringify(data));
+  await demo.completeBooking(booking.id);
+  await assert.rejects(demo.reviewFacility(booking.id, 6));
+  await assert.rejects(demo.reviewFacility(booking.id, 4, 'x'.repeat(501)));
+  await demo.reviewFacility(booking.id, 4, '  Sân tốt  ');
+  await assert.rejects(demo.reviewFacility(booking.id, 3));
+  const page = await demo.facilityReviews(f.id);
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.counts, [0, 0, 0, 1, 0]);
+  assert.equal((await demo.facility(f.id)).ratingAvg, 4);
+  assert.equal((await demo.myReviews())[0].bookingId, booking.id);
+  assert.equal(page.items[0].comment, 'Sân tốt');
+  assert.deepEqual(Object.keys(page.items[0]).sort(), ['comment', 'createdAt', 'id', 'starRating']);
+  assert.equal((await demo.facilityReviews(f.id, 0, 5)).items.length, 0);
+});
+
 test('demo holds a slot and refuses a second booking of the same slot', async () => {
   const { f, day, slot } = await create();
   assert.equal(demoSlots(f.id, day).find(s => s.slotId === slot.slotId).status, 'LOCKED');

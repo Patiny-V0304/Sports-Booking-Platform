@@ -16,7 +16,7 @@ public record PostMatchReviewRequest(
 ) {
     public record FacilityReviewItem(
             @Min(1) @Max(5) int starRating,
-            String comment
+            @jakarta.validation.constraints.Size(max = 500, message = "Nhận xét tối đa 500 ký tự") String comment
     ) {}
 
     public record PlayerReviewItem(

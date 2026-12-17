@@ -15,6 +15,7 @@ import {
   Share2,
   Sun,
   MoonStar,
+  Star,
   ReceiptText,
   Trophy,
   ArrowLeft,
@@ -22,6 +23,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { QrImage } from '../components/PaymentUI';
+import { FacilityReviews, ReviewModal, Stars } from '../components/FacilityReviews';
 import { findVenue, mapLinks } from '../api/venues';
 import { readVenueUrl, venueUrl } from '../api/venue-url';
 import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
@@ -115,7 +117,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const slotId = suggestedSlot || location.state?.slotId;
   const [weekOffset, setWeekOffset] = useState(() => calendarWeek(date));
   useEffect(() => setWeekOffset(calendarWeek(date)), [date]);
-  const [tab, setTab] = useState('booking');
+  const [tab, setTab] = useState(location.state?.tab === 'reviews' ? 'reviews' : 'booking');
   const [court, setCourt] = useState('');
   const [contactName, setContactName] = useState(null);
   const [contactPhone, setContactPhone] = useState('');
@@ -268,9 +270,10 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
             <div>
               <h1>{f.name}</h1>
               <div className="detail-meta-row">
-                <span>
-                  <strong>{Number(f.ratingAvg) > 0 ? Number(f.ratingAvg).toFixed(1) : 'Chưa có đánh giá'}</strong>
-                </span>
+                <button type="button" className="text-button venue-score" onClick={() => setTab('reviews')}>
+                  <Star size={16} fill="currentColor" className="star-icon" />
+                  {Number(f.ratingAvg) > 0 ? Number(f.ratingAvg).toFixed(1) + ' / 5' : 'Chưa có đánh giá'}
+                </button>
                 <span>
                   <MapPin size={15} className="pin-icon" />
                   <a className="venue-pin" href={mapLinks(f).search} target="_blank" rel="noopener noreferrer">{f.address} <ExternalLink size={13} /></a>
@@ -323,6 +326,10 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
             onClick={() => setTab('info')}
           >
             <MapPin size={16} /> Google Maps
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'reviews'}
+            className={tab === 'reviews' ? 'active' : ''} onClick={() => setTab('reviews')}>
+            <Star size={16} /> Đánh giá
           </button>
         </div>
 
@@ -488,6 +495,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
               </section>
             )}
 
+            {tab === 'reviews' && <FacilityReviews facilityId={id} />}
             {tab === 'pricing' && (
               <section className="bk-card">
                 <h2 className="bk-card-title">Biểu phí theo khung giờ</h2>
@@ -696,7 +704,12 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 export function BookingsPage() {
   const { user, openAuth, openPayment, version, notify } = useApp();
   const resource = useLoad(() => (user ? api.bookings() : []), [user?.userId, version], { pollInterval: user ? 10000 : 0 });
-  const [tab, setTab] = useState('upcoming');
+  const location = useLocation();
+  const [tab, setTab] = useState(location.state?.tab === 'past' ? 'past' : 'upcoming');
+  const [reviewing, setReviewing] = useState(null);
+  const completed = resource.data?.some(b => b.status === 'COMPLETED');
+  const reviews = useLoad(() => (user && completed ? api.myReviews() : []), [user?.userId, completed, version]);
+  const byBooking = new Map(reviews.data?.map(r => [r.bookingId, r]));
   const [cancelling, setCancelling] = useState(null);
   const waiting = useRef(new Set());
 
@@ -799,6 +812,12 @@ export function BookingsPage() {
                     <span className={`status-badge status-${b.status.toLowerCase()}`}>{STATUS[b.status]}</span>
                   </div>
                   <h2>{b.facilityName || 'Cụm sân đã chọn'}</h2>
+                  {b.status === 'COMPLETED' && byBooking.has(b.id) && (
+                    <div className="ticket-review">
+                      <Stars value={byBooking.get(b.id).starRating} />
+                      {byBooking.get(b.id).comment && <p>{byBooking.get(b.id).comment}</p>}
+                    </div>
+                  )}
                   <p>
                     <Clock3 size={15} /> <span className="mono">{timeLabel(b.startTime)}–{timeLabel(b.endTime)}</span> <span>·</span>{' '}
                     {b.courtName || 'Sân tiêu chuẩn'}
@@ -851,6 +870,15 @@ export function BookingsPage() {
                       <small>Đã thanh toán đủ</small>
                     )
                   )}
+                  {b.status === 'COMPLETED' && (reviews.loading ? <small>Đang tải đánh giá…</small>
+                    : reviews.error ? <button type="button" className="text-button" onClick={reviews.reload}>Tải lại đánh giá</button>
+                    : byBooking.has(b.id) ? (
+                      <Link className="text-button" to={venueUrl(b.facilityId)} state={{ tab: 'reviews' }}>Xem đánh giá sân</Link>
+                    ) : (
+                      <button type="button" className="button secondary compact" onClick={() => setReviewing(b)}>
+                        <Star size={16} /> Đánh giá sân
+                      </button>
+                    ))}
                   {b.status === 'PENDING' && (
                     <button type="button" className="button primary compact" onClick={() => openPayment(b)}>
                       Đặt cọc 40.000đ
@@ -890,6 +918,7 @@ export function BookingsPage() {
         </div>
 
         {cancelling && <CancelModal booking={cancelling} onClose={() => setCancelling(null)} />}
+        {reviewing && <ReviewModal booking={reviewing} onClose={() => { setReviewing(null); reviews.reload(); }} />}
       </div>
     </div>
   );

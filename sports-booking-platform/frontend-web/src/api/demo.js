@@ -1,4 +1,5 @@
 import { today, addDays, bookingStatus, cancelPreview } from './domain.js';
+import { ownerActionAvailable } from './payment-state.js';
 
 import { venues, courtNames, hours, priceAt } from './venues.js';
 
@@ -47,9 +48,35 @@ export function demoLobbies() {
     ...read().lobbies,
   ];
 }
+function demoReviews(id, page = 0, stars = 0) {
+  const all = (read().reviews || []).filter(r => r.facilityId === id);
+  const counts = [0, 0, 0, 0, 0];
+  for (const r of all) counts[r.starRating - 1]++;
+  const ratingAvg = all.length ? all.reduce((sum, r) => sum + r.starRating, 0) / all.length : 0;
+  const items = all.filter(r => !stars || r.starRating === stars).slice(page * 5, page * 5 + 5)
+    .map(({ id, starRating, comment, createdAt }) => ({ id, starRating, comment, createdAt }));
+  return { counts, ratingAvg, total: all.length, items, page, pageSize: 5 };
+}
 export const demo = {
-  facilities: async ({ date }) => demoFacilities.map(f => ({ ...f, slots: demoSlots(f.id, date) })),
-  facility: async id => { const f = demoFacilities.find(x => x.id === id); if (!f) throw new Error('Không tìm thấy sân.'); return f; },
+  facilities: async ({ date }) => demoFacilities.map(f => ({ ...f, ratingAvg: demoReviews(f.id).ratingAvg, slots: demoSlots(f.id, date) })),
+  facility: async id => { const f = demoFacilities.find(x => x.id === id); if (!f) throw new Error('Không tìm thấy sân.'); return { ...f, ratingAvg: demoReviews(id).ratingAvg }; },
+  facilityReviews: async (id, page, stars) => demoReviews(id, page, stars),
+  myReviews: async () => (read().reviews || []).map(({ bookingId, starRating, comment }) => ({ bookingId, starRating, comment })),
+  reviewFacility: async (bookingId, starRating, comment = '') => {
+    const data = read(), b = data.bookings.find(item => item.id === bookingId);
+    if (!b || b.bookerId !== demoUser.userId || b.status !== 'COMPLETED') throw new Error('Chỉ được đánh giá sau khi hoàn tất ca chơi.');
+    data.reviews ??= [];
+    if (data.reviews.some(r => r.bookingId === bookingId)) throw new Error('Bạn đã đánh giá sân cho vé này rồi.');
+    if (!Number.isInteger(starRating) || starRating < 1 || starRating > 5 || comment.length > 500) throw new Error('Đánh giá không hợp lệ.');
+    data.reviews.unshift({ id: crypto.randomUUID(), bookingId, facilityId: b.facilityId, starRating,
+      comment: comment.trim() || null, createdAt: new Date().toISOString() });
+    write(data);
+  },
+  completeBooking: async id => {
+    const data = read(), b = data.bookings.find(item => item.id === id);
+    if (!b || !ownerActionAvailable(b, 'complete')) throw new Error('Ca chưa kết thúc hoặc chưa thanh toán đủ.');
+    b.status = 'COMPLETED'; write(data); return b;
+  },
   slots: async (id, day) => demoSlots(id, day),
   login: async () => demoUser,
   register: async data => ({ ...demoUser, fullName: data.fullName, role: data.role }),

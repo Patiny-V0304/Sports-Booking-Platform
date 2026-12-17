@@ -53,6 +53,18 @@ class MatchmakingServiceTest {
         assertThatThrownBy(() -> service.reportTransferredToHost(player, lobbyId)).isInstanceOf(IllegalStateException.class);
         assertThat(member.getPaymentStatus()).isEqualTo("PAID");
     }
+    @Test void completedBookingOwnerCanReviewWithoutLobby() {
+        var completed = booking(BookingStatus.COMPLETED);
+        var request = new PostMatchReviewRequest(bookingId, null, new PostMatchReviewRequest.FacilityReviewItem(4, "Tốt"), null);
+        when(bookings.getBookingById(bookingId)).thenReturn(booking(BookingStatus.CHECKED_IN), completed);
+        assertThatThrownBy(() -> service.submitPostMatchReviews(host, request)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(facilities);
+        service.submitPostMatchReviews(host, request);
+        verify(facilities).submitFacilityReview(completed.facilityId(), new FacilityReviewInternalRequest(bookingId, host, 4, "Tốt"));
+        assertThatThrownBy(() -> service.submitPostMatchReviews(host, new PostMatchReviewRequest(bookingId, null, null, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test void nonParticipantCannotSubmitFacilityReview() {
         when(bookings.getBookingById(bookingId)).thenReturn(booking(BookingStatus.COMPLETED));
         assertThatThrownBy(() -> service.submitPostMatchReviews(player, new PostMatchReviewRequest(bookingId, null,
@@ -63,7 +75,8 @@ class MatchmakingServiceTest {
         when(bookings.getBookingById(bookingId)).thenReturn(booking(BookingStatus.COMPLETED));
         lobby.setBookingId(UUID.randomUUID());
         when(lobbies.findLockedById(lobbyId)).thenReturn(Optional.of(lobby));
-        assertThatThrownBy(() -> service.submitPostMatchReviews(host, new PostMatchReviewRequest(bookingId, lobbyId, null, null)))
+        assertThatThrownBy(() -> service.submitPostMatchReviews(host, new PostMatchReviewRequest(bookingId, lobbyId,
+            new PostMatchReviewRequest.FacilityReviewItem(5, null), null)))
             .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(facilities, identity, reviews);
     }
