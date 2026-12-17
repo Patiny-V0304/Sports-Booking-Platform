@@ -23,7 +23,10 @@ public class BookingMaintenance {
 
     @Scheduled(fixedDelay = 30000, initialDelay = 30000)
     public void expireReservations() {
-        for (var booking : bookings.findByStatusAndDepositDeadlineBefore(BookingStatus.PENDING, LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+        var now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        bookings.expireRequests(now.minusMinutes(com.sportsplatform.booking.entity.Booking.REQUEST_MINUTES),
+                now.toLocalDate(), now.toLocalTime());
+        for (var booking : bookings.findByStatusAndDepositDeadlineBefore(BookingStatus.PENDING, now)) {
             try { service.expirePendingBooking(booking.getId()); }
             catch (RuntimeException ex) { log.warn("Cannot expire booking {}; will retry", booking.getId(), ex); }
         }

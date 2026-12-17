@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   MapPin,
@@ -37,6 +37,7 @@ import {
   money,
   timeLabel,
   bookingStatus,
+  bookingNotice,
   cancelPreview,
   isDateString,
 } from '../api/domain';
@@ -126,7 +127,8 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const { user, openAuth, favorites, toggleFavorite, notify, refresh, version } = useApp();
 
   const facility = useLoad(() => api.facility(id), [id, version]);
-  const schedule = useLoad(async () => ({ date, slots: await api.slots(id, date) }), [id, date, version]);
+  const schedule = useLoad(async () => ({ date, slots: await api.slots(id, date) }),
+    [id, date, version], { pollInterval: 10000 });
   // Never show or submit slots from the last day while the new request starts.
   const slots = schedule.data?.date === date ? schedule.data.slots : [];
   const loadingSlots = schedule.loading || schedule.data?.date !== date;
@@ -157,7 +159,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 
   async function book() {
     if (!user) return openAuth();
-    if (!selected) return;
+    if (!selected || schedule.refreshError || busy) return;
     setBusy(true);
     try {
       if (rescheduleId) {
@@ -180,7 +182,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
           date
         );
         refresh();
-        notify('Đã gửi yêu cầu giữ sân 0đ. Chủ sân sẽ gọi điện xác nhận.');
+        notify('Đã gửi yêu cầu. Sân chỉ được giữ khi chủ sân xác nhận.');
         navigate('/lich-dat');
       }
     } catch (e) {
@@ -335,7 +337,8 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                   onPick={name => { setCourt(name); setSlotId(null); }} />}
 
                 {/* Sub-court Number Plates */}
-                {!loadingSlots && slotId && !selected && <p className="notice" role="status">Ca được gợi ý không còn trống. Bạn chọn ca khác nhé.</p>}
+                {schedule.refreshError && <p className="notice" role="alert">Chưa cập nhật được lịch. <button type="button" className="text-button" onClick={schedule.reload}>Tải lại</button></p>}
+                {!loadingSlots && slotId && !selected && <p className="notice" role="status">Ca đã chọn không còn trống. Bạn chọn ca khác nhé.</p>}
                 {courts.length > 0 && (
                   <div className="subcourt-group" role="group" aria-label="Chọn sân con">
                     {courts.map((c, idx) => {
@@ -447,7 +450,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                               {isSelected
                                 ? 'ĐANG CHỌN'
                                 : isLocked
-                                ? 'Khóa 5 phút'
+                                ? 'Đang giữ chỗ'
                                 : s.status === 'BOOKED'
                                 ? 'Đã kín'
                                 : s.status === 'UNAVAILABLE'
@@ -462,7 +465,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                     <div className="slot-legend" aria-label="Chú thích trạng thái khung giờ">
                       <span><i className="legend-swatch avail" /> Còn trống</span>
                       <span><i className="legend-swatch busy" /> Đã đặt / đã qua</span>
-                      <span><i className="legend-swatch locked" /> Đang giữ chỗ (5p)</span>
+                      <span><i className="legend-swatch locked" /> Đang giữ chỗ</span>
                       <span><i className="legend-swatch selected" /> Đang chọn</span>
                     </div>
 
@@ -666,7 +669,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                 form={rescheduleId ? undefined : 'booking-request'}
                 className="button primary next-btn"
                 onClick={rescheduleId ? book : undefined}
-                disabled={!selected || busy || loadingSlots}
+                disabled={!selected || busy || loadingSlots || !!schedule.refreshError}
               >
                 {busy && <LoaderCircle className="spin" size={16} />}
                 <span>{!user ? 'Đăng nhập để đặt' : rescheduleId ? 'Xác nhận đổi giờ' : 'Gửi yêu cầu 0đ'}</span>
@@ -676,7 +679,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 
             <p className="sidebar-trust">
               <ShieldCheck size={15} />
-              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : 'Gửi yêu cầu miễn phí · Cọc 40K sau xác nhận'}</span>
+              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : rescheduleId ? 'Chỉ đổi lịch một lần' : 'Chờ tối đa 30 phút hoặc đến giờ chơi. Sân chỉ được giữ khi chủ sân xác nhận.'}</span>
             </p>
             {voucher && (
               <p className="small muted" style={{ textAlign: 'center', marginTop: 6, marginBottom: 0 }}>
@@ -695,6 +698,14 @@ export function BookingsPage() {
   const resource = useLoad(() => (user ? api.bookings() : []), [user?.userId, version], { pollInterval: user ? 10000 : 0 });
   const [tab, setTab] = useState('upcoming');
   const [cancelling, setCancelling] = useState(null);
+  const waiting = useRef(new Set());
+
+  useEffect(() => {
+    if (!resource.data) return;
+    const closed = resource.data.find(b => waiting.current.has(b.id) && bookingStatus(b) === 'EXPIRED');
+    waiting.current = new Set(resource.data.filter(b => ['REQUESTED', 'PENDING'].includes(bookingStatus(b))).map(b => b.id));
+    if (closed) notify(bookingNotice(closed) + ' Xem lại trong Lịch sử & đã hủy.', true);
+  }, [resource.data, notify]);
 
   const all = (resource.data || []).map(b => ({ ...b, status: bookingStatus(b) }));
   const upcoming = b => ['REQUESTED', 'PENDING', 'BOOKED', 'CHECKED_IN'].includes(b.status) && b.playDate >= today();
@@ -734,7 +745,7 @@ export function BookingsPage() {
       <div className="container page-body">
         {user && (
           <div className="booking-sync">
-            <span>{resource.refreshError || 'Trạng thái vé tự động làm mới mỗi 10 giây khi chủ sân xác nhận hoặc duyệt cọc.'}</span>
+            <span>{resource.refreshError || 'Trạng thái vé tự động cập nhật mỗi 10 giây.'}</span>
             <button type="button" className="text-button" onClick={resource.reload}>Làm mới ngay</button>
           </div>
         )}
@@ -818,7 +829,15 @@ export function BookingsPage() {
                     <small>Còn lại: {money(bookingAmounts(b).due)}</small>
                   )}
                   {b.status === 'REQUESTED' && (
-                    <small>Chủ sân sẽ gọi {b.contactPhone} để xác nhận.</small>
+                    <small>Chủ sân sẽ gọi {b.contactPhone}. Yêu cầu này chưa giữ sân.</small>
+                  )}
+                  {['REQUESTED', 'PENDING', 'EXPIRED'].includes(b.status) && (
+                    <small>{bookingNotice(b)}</small>
+                  )}
+                  {b.status === 'EXPIRED' && b.facilityId && (
+                    <Link className="button secondary compact" to={venueUrl(b.facilityId, { date: b.playDate >= today() ? b.playDate : today() })}>
+                      Chọn lại ca
+                    </Link>
                   )}
                   {b.status === 'CHECKED_IN' && (
                     Number(b.balancePaid || 0) < Number(b.remainingAmount) ? (

@@ -22,8 +22,31 @@ export function isDateString(value) {
   return Number.isFinite(date.getTime()) && `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` === value;
 }
 export const createdAtMillis = value => Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value || '') ? value : `${value}+07:00`);
+export function requestDeadlineMillis(booking) {
+  if (booking.requestDeadline) return createdAtMillis(booking.requestDeadline);
+  const start = createdAtMillis(`${booking.playDate}T${booking.startTime}`);
+  const created = createdAtMillis(booking.createdAt);
+  return Number.isFinite(created) ? Math.min(start, created + 30 * 60000) : start;
+}
+
 export function bookingStatus(booking, now = Date.now()) {
+  if (booking.status === 'REQUESTED' && now >= requestDeadlineMillis(booking)) return 'EXPIRED';
   return booking.status === 'PENDING' && now >= createdAtMillis(booking.depositDeadline) ? 'EXPIRED' : booking.status;
+}
+
+export function bookingNotice(booking) {
+  const status = bookingStatus(booking);
+  if (status === 'EXPIRED') {
+    if (booking.cancelReason === 'SLOT_TAKEN') return 'Ca này đã được giữ cho khách khác.';
+    if (booking.cancelReason === 'PAYMENT_TIMEOUT' || booking.depositDeadline) return 'Đã hết thời gian chờ cọc.';
+    return 'Đã quá hạn xác nhận của chủ sân.';
+  }
+  if (status !== 'REQUESTED' && status !== 'PENDING') return '';
+  const time = status === 'REQUESTED' ? requestDeadlineMillis(booking) : createdAtMillis(booking.depositDeadline);
+  if (!Number.isFinite(time)) return '';
+  const label = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(time);
+  return (status === 'REQUESTED' ? 'Hạn xác nhận ' : 'Giữ sân đến ') + label;
 }
 export function cancelPreview(booking, now = Date.now()) {
   const hours = (new Date(`${booking.playDate}T${booking.startTime}+07:00`).getTime() - now) / 3600000;

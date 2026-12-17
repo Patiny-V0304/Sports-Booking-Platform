@@ -141,7 +141,7 @@ public class FacilityService {
                 .findByCourt_Facility_IdAndPlayDateOrderByStartTimeAsc(facilityId, playDate);
 
         return slots.stream().map(slot -> {
-            // Nếu DB đang là AVAILABLE nhưng trên Redis đang có khóa 5 phút -> Hiển thị là LOCKED
+            // Only the provisional lock has a local expiry. Attached holds follow the booking deadline.
             String effectiveStatus = slot.getStatus();
             if ("LOCKED".equals(effectiveStatus) && slot.getLockExpiresAt() != null
                     && !slot.getLockExpiresAt().isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) effectiveStatus = "AVAILABLE";
@@ -219,24 +219,26 @@ public class FacilityService {
     public void updateSlotStatus(UUID slotId, String status, UUID bookingId, UUID reservationId) {
         CourtSlot slot = courtSlotRepository.findLockedById(slotId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khung giờ sân"));
-        if (!"BOOKED".equals(status) && !"AVAILABLE".equals(status)) {
-            throw new IllegalArgumentException("Trạng thái chỉ nhận BOOKED hoặc AVAILABLE");
+        if (!"LOCKED".equals(status) && !"BOOKED".equals(status) && !"AVAILABLE".equals(status)) {
+            throw new IllegalArgumentException("Trạng thái chỉ nhận LOCKED, BOOKED hoặc AVAILABLE");
         }
-        if ("BOOKED".equals(status)) {
+        if (!"AVAILABLE".equals(status)) {
             if (bookingId == null) throw new IllegalArgumentException("Thiếu mã đơn đặt sân");
-            if ("BOOKED".equals(slot.getStatus()) && bookingId.equals(slot.getCurrentBookingId())
-                    && reservationId.equals(slot.getReservationId())) return;
-            if (!"LOCKED".equals(slot.getStatus()) || !reservationId.equals(slot.getReservationId())
-                    || slot.getLockExpiresAt() == null || !slot.getLockExpiresAt().isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+            boolean attached = bookingId.equals(slot.getCurrentBookingId()) && reservationId.equals(slot.getReservationId());
+            if (attached && status.equals(slot.getStatus())) return;
+            boolean provisional = slot.getCurrentBookingId() == null && slot.getLockExpiresAt() != null
+                    && slot.getLockExpiresAt().isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")));
+            if (!"LOCKED".equals(slot.getStatus()) || !reservationId.equals(slot.getReservationId()) || !(attached || provisional)) {
                 throw new IllegalStateException("Giữ chỗ đã hết hạn hoặc thuộc về đơn khác");
             }
-            slot.setStatus("BOOKED");
+            // A reported deposit can extend the review window. Booking-service owns that deadline.
+            slot.setStatus(status);
             slot.setCurrentBookingId(bookingId);
             slot.setLockExpiresAt(null);
         } else {
             // Stale failures/cancellations cannot release another customer's reservation.
             if (!reservationId.equals(slot.getReservationId())) return;
-            if ("BOOKED".equals(slot.getStatus()) && !java.util.Objects.equals(bookingId, slot.getCurrentBookingId())) {
+            if (slot.getCurrentBookingId() != null && !slot.getCurrentBookingId().equals(bookingId)) {
                 throw new IllegalStateException("Khung giờ thuộc về đơn đặt sân khác");
             }
             slot.setStatus("AVAILABLE");

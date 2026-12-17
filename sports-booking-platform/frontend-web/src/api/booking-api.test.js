@@ -79,7 +79,10 @@ test('closed bookings never show successful checkout even with a previously paid
     assert.equal(paymentState({ ...booking, status, depositPaid: 40000 }, 'DEPOSIT'), 'CLOSED');
   }
   assert.equal(paymentState(booking, 'DEPOSIT', Date.parse(booking.depositDeadline)), 'CLOSED');
-  assert.equal(paymentState({ ...booking, status: 'REQUESTED' }, 'DEPOSIT'), 'WAITING');
+  const request = { ...booking, status: 'REQUESTED', depositDeadline: null, createdAt: '2026-12-08T16:30:00' };
+  const deadline = Date.parse('2026-12-08T17:00:00+07:00');
+  assert.equal(paymentState(request, 'DEPOSIT', deadline - 1), 'WAITING');
+  assert.equal(paymentState(request, 'DEPOSIT', deadline), 'CLOSED');
 });
 
 test('balance checkout waits for check-in and full verified payment', () => {

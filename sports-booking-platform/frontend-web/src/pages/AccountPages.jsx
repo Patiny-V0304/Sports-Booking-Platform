@@ -21,7 +21,7 @@ import { bookingAmounts, ownerActionAvailable } from '../api/payment-state.js';
 import { api, isDemo, request } from '../api/client';
 import { venueUrl } from '../api/venue-url';
 import { demoUser, demoFacilities } from '../api/demo';
-import { SPORTS, LEVELS, STATUS, today, addDays, dateLabel, money, timeLabel } from '../api/domain';
+import { SPORTS, LEVELS, STATUS, today, addDays, dateLabel, money, timeLabel, bookingStatus, bookingNotice } from '../api/domain';
 import { useApp } from '../context';
 import { useLoad, Loading, ErrorState, EmptyState, Modal, SportIcon } from '../components/ui';
 
@@ -294,7 +294,11 @@ export function ManagementPage() {
     );
   }
 
-  const list = bookings.data || [];
+  const list = (bookings.data || []).map(b => ({ ...b, status: bookingStatus(b) }));
+  const waiting = new Map();
+  for (const b of list) {
+    if (b.status === 'REQUESTED') waiting.set(b.slotId, (waiting.get(b.slotId) || 0) + 1);
+  }
   const completed = list.filter(b => b.status === 'COMPLETED');
 
   return (
@@ -443,6 +447,10 @@ export function ManagementPage() {
                             <span className={`status-badge status-${b.status.toLowerCase()}`}>
                               {STATUS[b.status]}
                             </span>
+                            {bookingNotice(b) && <small>{bookingNotice(b)}</small>}
+                            {b.status === 'REQUESTED' && waiting.get(b.slotId) > 1 && (
+                              <small>{waiting.get(b.slotId)} yêu cầu cùng ca</small>
+                            )}
                           </td>
                           <td>
                             <strong className="mono">

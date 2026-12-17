@@ -71,6 +71,26 @@ class FacilityReservationTest {
         assertThatThrownBy(() -> service.updateSlotStatus(slot.getId(), "BOOKED", UUID.randomUUID(), reservation))
             .isInstanceOf(IllegalStateException.class);
     }
+    @Test void awaitingDepositIsLockedUntilPaidOrReleasedByTheSameBooking() {
+        UUID id = UUID.randomUUID();
+        service.lockSlotForBooking(slot.getId(), UUID.randomUUID(), reservation);
+        service.updateSlotStatus(slot.getId(), "LOCKED", id, reservation);
+        service.updateSlotStatus(slot.getId(), "LOCKED", id, reservation);
+        var held = slots.findById(slot.getId()).orElseThrow();
+        assertThat(held.getStatus()).isEqualTo("LOCKED");
+        assertThat(held.getCurrentBookingId()).isEqualTo(id);
+        assertThat(held.getLockExpiresAt()).isNull();
+        assertThatThrownBy(() -> service.getSlotForRequest(slot.getId())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.updateSlotStatus(slot.getId(), "AVAILABLE", UUID.randomUUID(), reservation))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.updateSlotStatus(slot.getId(), "BOOKED", UUID.randomUUID(), reservation))
+                .isInstanceOf(IllegalStateException.class);
+        service.updateSlotStatus(slot.getId(), "BOOKED", id, reservation);
+        assertThat(slots.findById(slot.getId()).orElseThrow().getStatus()).isEqualTo("BOOKED");
+        assertThatThrownBy(() -> service.updateSlotStatus(slot.getId(), "LOCKED", id, reservation))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     @Test void confirmIsIdempotentAndReleaseChecksBookingOwner() {
         UUID bookingId = UUID.randomUUID();
         service.lockSlotForBooking(slot.getId(), UUID.randomUUID(), reservation);

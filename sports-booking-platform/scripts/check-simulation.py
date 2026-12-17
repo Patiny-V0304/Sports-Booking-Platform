@@ -12,6 +12,7 @@ import time
 import urllib.request
 import urllib.error
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://127.0.0.1:8080/api/v1"
@@ -34,7 +35,7 @@ def sql(database, statement):
     return docker("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", data=statement)
 
 
-def request(path, token=None, method="GET", body=None, expected=200):
+def response_for(path, token, method, body):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -46,6 +47,11 @@ def request(path, token=None, method="GET", body=None, expected=200):
     except urllib.error.HTTPError as error:
         status = error.code
         payload = json.loads(error.read())
+    return status, payload
+
+
+def request(path, token=None, method="GET", body=None, expected=200):
+    status, payload = response_for(path, token, method, body)
     if status != expected:
         raise RuntimeError(f"{method} {path}: expected {expected}, got {status}: {payload.get('message')}")
     return payload.get("data")
@@ -219,10 +225,57 @@ def seed_room(booking, token, profile, guest, index):
         request(f"{room}/members/{member['userId']}/approval?decision=APPROVED", token, "PUT")
 
 
+def check_contention(owner, player, facility_id, day, slot_id):
+    """Use one technical slot and only change deadlines on requests created by this run."""
+    players = [player, login("player02@sannha.test")]
+    body = {"slotId": slot_id, "contactName": "Test dat cung ca", "contactPhone": "0900000004",
+            "hasMatchmaking": False, "note": "Simulation contention check"}
+
+    def create(token):
+        return request("/bookings", token, "POST", body, expected=201)["booking"]
+
+    def slot_status():
+        slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
+        return next(item["status"] for item in slots if item["slotId"] == slot_id)
+
+    def confirm(booking):
+        return response_for(f"/bookings/{booking['id']}/confirm", owner, "POST", {})[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        bookings = list(pool.map(create, players))
+        check("free requests have deadlines and leave the court available",
+              all(b["status"] == "REQUESTED" and b["requestDeadline"] for b in bookings) and slot_status() == "AVAILABLE")
+        request("/bookings", player, "POST", body, expected=409)
+        check("only one simultaneous confirmation succeeds", sorted(pool.map(confirm, bookings)) == [200, 409])
+    results = [(request(f"/bookings/{b['id']}", token), token) for b, token in zip(bookings, players)]
+    check("one pending deposit and one closed competing request",
+          sorted(b["status"] for b, _ in results) == ["EXPIRED", "PENDING"]
+          and any(b.get("cancelReason") == "SLOT_TAKEN" for b, _ in results))
+    winner, token = next(item for item in results if item[0]["status"] == "PENDING")
+    check("awaiting deposit holds the court", slot_status() == "LOCKED")
+    request(f"/bookings/{winner['id']}/cancel", token, "POST", {"cancelReason": "USER_CANCEL"})
+    check("cancellation releases the same court", slot_status() == "AVAILABLE")
+
+    late = uuid.UUID(create(player)["id"])
+    sql("booking_db", f"UPDATE bookings SET created_at=created_at - interval '31 minutes' WHERE id='{late}' AND status='REQUESTED';")
+    request(f"/bookings/{late}/confirm", owner, "POST", {}, expected=409)
+    pending = uuid.UUID(create(player)["id"])
+    request(f"/bookings/{pending}/confirm", owner, "POST", {})
+    sql("booking_db", f"UPDATE bookings SET deposit_deadline=confirmed_at - interval '1 second' WHERE id='{pending}' AND status='PENDING';")
+    for _ in range(45):
+        if slot_status() == "AVAILABLE":
+            break
+        time.sleep(1)
+    check("expired requests cannot be confirmed", request(f"/bookings/{late}", player)["cancelReason"] == "REQUEST_TIMEOUT")
+    check("deposit timeout automatically releases the court",
+          request(f"/bookings/{pending}", player)["cancelReason"] == "PAYMENT_TIMEOUT" and slot_status() == "AVAILABLE")
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--seed-only", action="store_true")
+    mode.add_argument("--check-contention", action="store_true", help="Check simultaneous confirmations and timeout recovery")
     mode.add_argument("--seed-activity", action="store_true", help="Seed players, bookings and lobbies without running payment tests")
     args = parser.parse_args()
     if not (STATE / "processes.json").exists():
@@ -252,7 +305,8 @@ def main():
         raise RuntimeError("Unexpected simulation JWT algorithm")
     expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
-    venues = seed_venues()
+    if not args.check_contention:
+        venues = seed_venues()
     if args.seed_activity:
         seed_activity(venues, admin)
         return
@@ -282,7 +336,7 @@ def main():
         request(f"/facilities/{facility_id}/courts", owner, "POST", {"courtName":"San A1 - trai nghiem","sportType":"BADMINTON","slots":demo_slots}, expected=201)
     day = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
     slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
-    required_slots = 1 if args.seed_only else 6
+    required_slots = 1 if args.seed_only or args.check_contention else 6
     if sum(item["status"] == "AVAILABLE" and item["courtName"] == "ZZ - kiem thu API" for item in slots) < required_slots:
         request(f"/facilities/{facility_id}/courts", owner, "POST", {
             "courtName": "ZZ - kiem thu API", "sportType": "BADMINTON",
@@ -293,6 +347,9 @@ def main():
     (STATE / "fixtures.json").write_text(json.dumps({"facilityId": facility_id, "playDate": day}, indent=2), encoding="utf-8")
     check("sample facility and future slots available through Gateway", len(available) >= required_slots)
     if args.seed_only:
+        return
+    if args.check_contention:
+        check_contention(owner, player, facility_id, day, available[0]["slotId"])
         return
 
     def balance():

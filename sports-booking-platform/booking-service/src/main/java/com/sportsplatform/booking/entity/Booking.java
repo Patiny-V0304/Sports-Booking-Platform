@@ -3,7 +3,6 @@ package com.sportsplatform.booking.entity;
 import com.sportsplatform.common.enums.BookingStatus;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -12,7 +11,9 @@ import java.time.LocalTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "bookings")
+@Table(name = "bookings", indexes = {
+        @Index(name = "idx_booking_slot_status", columnList = "slot_id,status"),
+        @Index(name = "idx_booking_status_created", columnList = "status,created_at")})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -118,9 +119,22 @@ public class Booking {
     @Column(name = "refund_amount", precision = 12, scale = 2)
     private BigDecimal refundAmount = BigDecimal.ZERO;
 
-    @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    public static final int REQUEST_MINUTES = 30;
+
+    @PrePersist
+    void stampRequest() {
+        if (createdAt == null) createdAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+    }
+
+    public LocalDateTime getRequestDeadline() {
+        if (status != BookingStatus.REQUESTED || createdAt == null) return null;
+        var start = LocalDateTime.of(playDate, startTime);
+        var deadline = createdAt.plusMinutes(REQUEST_MINUTES);
+        return start.isBefore(deadline) ? start : deadline;
+    }
 
     @Column(name = "checked_in_at")
     private LocalDateTime checkedInAt;

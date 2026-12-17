@@ -1461,7 +1461,7 @@ select {
   color: var(--muted);
   margin: 12px 0 0;
 }
-.sidebar-trust svg { color: var(--success); }
+.sidebar-trust svg { color: var(--success); flex-shrink: 0; }
 
 /* ================= TABS, ADMISSION TICKET BOOKINGS & PANELS ================= */
 .panel {

@@ -9,7 +9,7 @@ const ownerSignup = { type: 'registerOwner', label: 'Đăng ký chủ sân' };
 
 const guides = {
   HELLO: ['Chào bạn! Bạn muốn chơi môn gì, ở đâu và vào lúc nào? Mình cũng có thể giải thích cách đặt sân, cọc và ghép đội.', catalog],
-  BOOK: ['Chọn sân, ngày và một ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Sau khi chủ sân gọi xác nhận, bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
+  BOOK: ['Chọn sân, ngày và ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Yêu cầu hết hạn sau 30 phút hoặc khi đến giờ chơi, tùy mốc nào đến trước. Sân chỉ được giữ khi chủ sân xác nhận. Lúc đó bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
   DEPOSIT: ['Gửi yêu cầu không mất phí. Sau khi chủ sân gọi xác nhận, bạn có 5 phút để cọc 40.000đ. Mở Lịch đặt, chọn Đặt cọc và làm theo hướng dẫn thanh toán trên vé.', tickets],
   PAYMENT: ['Mở đúng vé, quét VietQR và chuyển đúng số tiền, nội dung hiển thị. Bấm “Tôi đã chuyển khoản” rồi chờ quản trị viên đối soát. Nếu đã chuyển, hãy kiểm tra trạng thái trước khi trả thêm. Phần còn lại được thanh toán sau check-in.', tickets],
   CANCEL: ['Mở Lịch đặt, chọn Hủy vé sân để xem số tiền dự kiến trước khi xác nhận. Nếu đã cọc, bạn được hoàn đủ khi hủy trước giờ chơi ít nhất 2 tiếng hoặc khi chủ sân hủy. Hủy muộn hoặc vắng mặt sẽ mất cọc. Khoản hoàn cần được đối soát.', tickets],
