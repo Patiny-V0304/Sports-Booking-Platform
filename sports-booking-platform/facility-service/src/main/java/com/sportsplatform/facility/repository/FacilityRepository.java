@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.UUID;
 
 public interface FacilityRepository extends JpaRepository<Facility, UUID> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from Facility f where f.id = ?1")
+    java.util.Optional<Facility> findLockedById(UUID id);
 
     List<Facility> findByStatus(String status);
     List<Facility> findByManagerId(UUID managerId);

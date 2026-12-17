@@ -2,6 +2,11 @@ export function createBookingApi(request) {
   const post = (path, body = {}, options = {}) => request(path, { ...options, method: 'POST', body: JSON.stringify(body) });
   return {
     bookings: () => request('/bookings/mine'),
+    myReviews: () => request('/facilities/reviews/mine'),
+    facilityReviews: (id, page = 0, stars = 0) =>
+      request(`/facilities/${id}/reviews?${new URLSearchParams({ page, ...(stars ? { stars } : {}) })}`),
+    reviewFacility: (bookingId, starRating, comment = '') =>
+      post('/reviews/post-match', { bookingId, facilityReview: { starRating, comment: comment.trim() || null } }),
     paymentConfig: () => request('/payments/config'),
     booking: id => request(`/bookings/${id}`),
     createBooking: body => post('/bookings', body),

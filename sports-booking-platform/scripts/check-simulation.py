@@ -12,6 +12,7 @@ import time
 import urllib.request
 import urllib.error
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://127.0.0.1:8080/api/v1"
@@ -34,7 +35,7 @@ def sql(database, statement):
     return docker("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-At", data=statement)
 
 
-def request(path, token=None, method="GET", body=None, expected=200):
+def response_for(path, token, method, body):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -46,6 +47,11 @@ def request(path, token=None, method="GET", body=None, expected=200):
     except urllib.error.HTTPError as error:
         status = error.code
         payload = json.loads(error.read())
+    return status, payload
+
+
+def request(path, token=None, method="GET", body=None, expected=200):
+    status, payload = response_for(path, token, method, body)
     if status != expected:
         raise RuntimeError(f"{method} {path}: expected {expected}, got {status}: {payload.get('message')}")
     return payload.get("data")
@@ -67,7 +73,7 @@ def seed_venues():
     hours = catalog["hours"]
     owners = dict(row.split("|") for row in sql("identity_db", """
         SELECT email, id FROM users WHERE role = 'FACILITY_MANAGER' AND status = 'ACTIVE'
-        AND email ~ '^owner0[1-6]@sannha[.]test$';
+        AND email ~ '^owner[0-9]{2}@sannha[.]test$';
     """).splitlines())
     plans = []
     for venue in catalog["venues"]:
@@ -106,11 +112,296 @@ def seed_venues():
             actual = {(s["courtName"], int(s["startTime"][:2])): s["price"] for s in listed}
             check(f"{owner} court names and prices on {date}",
                   len(listed) == len(expected) and expected == actual)
+    return catalog["venues"]
+
+
+def seed_activity(venues, admin):
+    """Create sample player activity through the isolated gateway, once per fixture."""
+    config = request("/payments/config")
+    check("manual payment simulation only", config.get("simulation") is True
+          and config.get("configured") and config.get("provider") == "VIETQR_MANUAL")
+    players = {}
+    for n in range(1, 51):
+        email = f"player{n:02}@sannha.test"
+        token = login(email)
+        profile = request("/users/me", token)
+        if profile["role"] != "PLAYER" or profile["email"] != email or not profile["sportProfiles"]:
+            raise RuntimeError(f"Unexpected player profile: {email}")
+        players[n] = token, profile
+    check("50 active players with sport profiles", len(players) == 50)
+    for account in ("banned", "banned02"):
+        request("/auth/login", method="POST", body={
+            "phoneOrEmail": account + "@sannha.test", "password": "SanNha@123456",
+        }, expected=403)
+    print("PASS both banned accounts rejected", flush=True)
+
+    owners = {v["owner"]: login(v["owner"] + "@sannha.test") for v in venues}
+    by_id = {v["id"]: v for v in venues}
+    now = datetime.now(TZ)
+    today = now.date()
+    offsets = (1, 0 if now.hour < 16 else 4, 2, 3, 5)
+    # An unconfirmed request is still shown as AVAILABLE. Leave those slots alone.
+    requested = set(sql("booking_db", "SELECT slot_id FROM bookings WHERE status='REQUESTED'").splitlines())
+
+    def pick(venue, day, hour, price=None):
+        slots = request(f"/facilities/{venue['liveId']}/slots?playDate={day}")
+        options = [s for s in slots if s["status"] == "AVAILABLE" and s["slotId"] not in requested
+                   and s["sportType"] == venue["sports"][0] and (price is None or price == s["price"])]
+        if not options:
+            raise RuntimeError(f"No available slot for {venue['slug']} on {day}")
+        return min(options, key=lambda s: (abs(int(s["startTime"][:2]) - hour), s["courtName"]))
+
+    for n, (token, profile) in players.items():
+        group, index = divmod(n - 1, 12)
+        venue = by_id[f"demo-{index + 1}"]
+        # Hosts play tomorrow. Guests play separately today or on a later day.
+        day = today + timedelta(days=offsets[group])
+        host = group == 0
+        history = {b["note"]: b for b in request("/bookings/mine", token)
+                   if b["facilityId"] == venue["liveId"]}
+
+        def reservation(label, play_date, hour, matchmaking=False):
+            note = f"Sân Nhà · {label} mẫu · player{n:02}"
+            if note in history:
+                return history[note]
+            slot = pick(venue, play_date, hour)
+            return request("/bookings", token, "POST", {
+                "slotId": slot["slotId"], "contactName": profile["fullName"],
+                "contactPhone": profile["phone"], "note": note, "hasMatchmaking": matchmaking,
+            }, expected=201)["booking"]
+
+        if host:
+            cancelled = reservation("Hủy lịch", today + timedelta(days=6), 10)
+            if cancelled["status"] == "REQUESTED":
+                request(f"/bookings/{cancelled['id']}/cancel", token, "POST", {"cancelReason": "USER_CANCEL"})
+
+        change_time = group == 3 and index < 8
+        booking = reservation("Lịch tập", day, 17 if change_time else 17 + (index + group) % 4, host)
+        path = "/bookings/" + booking["id"]
+        if booking["status"] == "REQUESTED":
+            booking = request(path + "/confirm", owners[venue["owner"]], "POST", {})
+        if booking["status"] == "PENDING":
+            payment = request(path + "/payment", token, "POST", {})
+            if payment.get("simulation") is not True or payment["purpose"] != "DEPOSIT" or payment["amount"] != 40000:
+                raise RuntimeError("Expected simulated deposit")
+            order = payment["orderId"]
+            request(f"/payments/bank/{order}/report", token, "POST", {})
+            request(f"/admin/bank-transfers/{order}", admin, "POST", {
+                "status": "CONFIRMED", "bankTransactionRef": "SIM-" + order, "receivedAmount": 40000,
+            })
+            booking = request(path, token)
+        # Respect changes made by testers after the initial run.
+        if booking["status"] != "BOOKED" or booking["playDate"] < today.isoformat():
+            continue
+        if change_time and not booking["rescheduleCount"] and booking["playDate"] > today.isoformat():
+            replacement = pick(venue, booking["playDate"], 18, booking["courtPrice"])
+            request(path + "/reschedule?newSlotId=" + replacement["slotId"], token, "PUT")
+        if host and booking["playDate"] > today.isoformat():
+            seed_room(booking, token, profile, players[n + 12][0], index)
+        if n % 10 == 0:
+            print(f"Processed {n} players", flush=True)
+
+    counts = sql("booking_db", """
+        SELECT count(*), count(DISTINCT booker_id), count(DISTINCT note)
+        FROM bookings WHERE note ~ '^Sân Nhà · (Lịch tập|Hủy lịch) mẫu · player[0-9]{2}$';
+    """)
+    check("50 unique players, 50 practice bookings and 12 cancellation examples", counts == "62|50|62")
+
+
+def seed_room(booking, token, profile, guest, index):
+    if any(lobby["bookingId"] == booking["id"] for lobby in request("/lobbies/mine", token)):
+        return
+    sport = booking["sportType"]
+    level = next(p["skillLevel"] for p in profile["sportProfiles"] if p["sportType"] == sport)
+    recruits = 1 if sport == "TABLE_TENNIS" else 3
+    lobby = request("/lobbies", token, "POST", {
+        "bookingId": booking["id"], "sportType": sport, "requiredSkillLevel": level,
+        "maxRecruits": recruits, "shareAmountPerPerson": int(booking["courtPrice"]) // (recruits + 1),
+        "hostVietqrUrl": "https://example.com/simulation-only.png",
+    }, expected=201)
+    room = "/lobbies/" + lobby["id"]
+    member = request(room + "/join", guest, "POST", {}, expected=201)
+    if recruits > 1 and index % 2 == 0:
+        request(f"{room}/members/{member['userId']}/approval?decision=APPROVED", token, "PUT")
+
+
+def check_contention(owner, player, facility_id, day, slot_id):
+    """Use one technical slot and only change deadlines on requests created by this run."""
+    players = [player, login("player02@sannha.test")]
+    body = {"slotId": slot_id, "contactName": "Test dat cung ca", "contactPhone": "0900000004",
+            "hasMatchmaking": False, "note": "Simulation contention check"}
+
+    def create(token):
+        return request("/bookings", token, "POST", body, expected=201)["booking"]
+
+    def slot_status():
+        slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
+        return next(item["status"] for item in slots if item["slotId"] == slot_id)
+
+    def confirm(booking):
+        return response_for(f"/bookings/{booking['id']}/confirm", owner, "POST", {})[0]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        bookings = list(pool.map(create, players))
+        check("free requests have deadlines and leave the court available",
+              all(b["status"] == "REQUESTED" and b["requestDeadline"] for b in bookings) and slot_status() == "AVAILABLE")
+        request("/bookings", player, "POST", body, expected=409)
+        check("only one simultaneous confirmation succeeds", sorted(pool.map(confirm, bookings)) == [200, 409])
+    results = [(request(f"/bookings/{b['id']}", token), token) for b, token in zip(bookings, players)]
+    check("one pending deposit and one closed competing request",
+          sorted(b["status"] for b, _ in results) == ["EXPIRED", "PENDING"]
+          and any(b.get("cancelReason") == "SLOT_TAKEN" for b, _ in results))
+    winner, token = next(item for item in results if item[0]["status"] == "PENDING")
+    check("awaiting deposit holds the court", slot_status() == "LOCKED")
+    request(f"/bookings/{winner['id']}/cancel", token, "POST", {"cancelReason": "USER_CANCEL"})
+    check("cancellation releases the same court", slot_status() == "AVAILABLE")
+
+    late = uuid.UUID(create(player)["id"])
+    sql("booking_db", f"UPDATE bookings SET created_at=created_at - interval '31 minutes' WHERE id='{late}' AND status='REQUESTED';")
+    request(f"/bookings/{late}/confirm", owner, "POST", {}, expected=409)
+    pending = uuid.UUID(create(player)["id"])
+    request(f"/bookings/{pending}/confirm", owner, "POST", {})
+    sql("booking_db", f"UPDATE bookings SET deposit_deadline=confirmed_at - interval '1 second' WHERE id='{pending}' AND status='PENDING';")
+    for _ in range(45):
+        if slot_status() == "AVAILABLE":
+            break
+        time.sleep(1)
+    check("expired requests cannot be confirmed", request(f"/bookings/{late}", player)["cancelReason"] == "REQUEST_TIMEOUT")
+    check("deposit timeout automatically releases the court",
+          request(f"/bookings/{pending}", player)["cancelReason"] == "PAYMENT_TIMEOUT" and slot_status() == "AVAILABLE")
+
+
+def seed_reviews(venues):
+    """Give sample players one past, complimentary session each. Publish through the normal review API."""
+    samples = {
+        "hung-cuong": [
+            (7, 5, "Mặt thảm bám chân, đổi hướng khi đánh đôi khá thoải mái. Nhóm mình thích sân A1."),
+            (19, 4, "Đèn sáng đều, đứng cuối sân vẫn thấy cầu rõ. Giá mà có thêm ghế chờ bên ngoài."),
+            (31, 5, "Nhóm mình đến sớm vài phút, được chỉ đúng sân ngay. Vào chơi đúng giờ hẹn."),
+        ],
+        "pickleball-di-an": [
+            (9, 4, "Vạch sân rõ, bóng nảy đều. Chơi ngoài trời thì mình thích ca chiều mát hơn."),
+            (21, 5, "Khoảng trống sau đường biên đủ rộng để lùi đỡ bóng. Đánh đôi rất ổn."),
+            (33, 3, "Sân dễ tìm. Hôm mình chơi có gió nên hơi khó tập giao bóng, lần sau sẽ thử ca sáng."),
+        ],
+        "ky-hoa": [
+            (1, 5, "Đi cùng bạn mới tập, hai đứa có đủ chỗ để khởi động và tập phông cầu."),
+            (13, 4, "Sân sạch, lưới căng vừa phải. Lần đầu đến mình mất vài phút tìm lối vào."),
+        ],
+        "hoa-lu": [
+            (3, 5, "Bàn phẳng, bóng nảy đều cả hai bên. Tập giao bóng và đỡ xoáy rất thích."),
+            (15, 5, "Ánh sáng không bị chói lúc đánh trái tay. Khoảng cách giữa các bàn khá thoải mái."),
+        ],
+    }
+    check("review fixtures only run in simulation", request("/payments/config").get("simulation") is True)
+    players = dict(row.split("|") for row in sql("identity_db", """
+        SELECT email, id FROM users WHERE role='PLAYER' AND status='ACTIVE' AND email LIKE 'player%@sannha.test';
+    """).splitlines())
+    catalog = {v["slug"]: v["liveId"] for v in venues}
+    planned, submissions = [], []
+    for slug, entries in samples.items():
+        fid = uuid.UUID(catalog[slug])
+        for index, (number, stars, text) in enumerate(entries, start=1):
+            email = f"player{number:02}@sannha.test"
+            booking = uuid.uuid5(fid, "sample-review:" + email)
+            planned.append(dict(booking=str(booking), player=players[email], court=str(uuid.uuid5(fid, f"A{index}")),
+                                slot=str(uuid.uuid5(booking, "slot")), reservation=str(uuid.uuid5(booking, "reservation")),
+                                days_ago=35 + number, hour=16 + index))
+            submissions.append((email, str(booking), stars, "[Mẫu] " + text))
+    # Stable IDs let a rerun recover after either database write or a partial API submission.
+    fixtures = json.dumps(planned).replace("'", "''")
+    slots = sql("facility_db", rf"""
+        \set QUIET on
+        BEGIN;
+        SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh';
+        CREATE TEMP TABLE fixtures ON COMMIT DROP AS
+            SELECT * FROM jsonb_to_recordset('{fixtures}') AS t(booking uuid, player uuid, court uuid,
+                slot uuid, reservation uuid, days_ago int, hour int);
+        INSERT INTO court_slots(id, court_id, play_date, start_time, end_time, price, status, current_booking_id, reservation_id)
+        SELECT t.slot, t.court, current_date-t.days_ago, make_time(t.hour,0,0), make_time(t.hour+1,0,0),
+               0, 'BOOKED', t.booking, t.reservation
+        FROM fixtures t JOIN courts c ON c.id=t.court JOIN facilities f ON f.id=c.facility_id
+        WHERE f.business_license_url='https://example.com/simulation-venues.pdf'
+          AND NOT EXISTS (SELECT FROM court_slots s WHERE s.court_id=t.court AND s.play_date=current_date-t.days_ago
+              AND s.start_time < make_time(t.hour+1,0,0) AND s.end_time > make_time(t.hour,0,0))
+        ON CONFLICT (id) DO NOTHING;
+        SELECT json_agg(r) FROM (
+            SELECT t.*, s.play_date, s.start_time, s.end_time, c.court_name, c.sport_type, f.id AS fid, f.name, f.manager_id
+            FROM fixtures t JOIN court_slots s ON s.id=t.slot AND s.current_booking_id=t.booking
+                AND s.court_id=t.court AND s.reservation_id=t.reservation AND s.play_date < current_date
+            JOIN courts c ON c.id=t.court JOIN facilities f ON f.id=c.facility_id
+        ) r;
+        COMMIT;
+    """)
+    rows = json.loads(slots or "[]")
+    check("past sample slots match the planned tickets", len(rows) == len(planned))
+    tickets = json.dumps(rows).replace("'", "''")
+    sql("booking_db", f"""
+        INSERT INTO bookings(id, booking_code, booker_id, facility_id, owner_id, facility_name, court_id, court_name,
+            slot_id, reservation_id, sport_type, play_date, start_time, end_time, status, created_at, confirmed_at,
+            checked_in_at, completed_at, note, qr_checkin_token, has_matchmaking, reschedule_count, voucher_reserved,
+            court_price, facility_discount, platform_discount, deposit_amount, remaining_amount, platform_fee,
+            net_owner_deposit_rev, deposit_paid, balance_paid, refund_amount, revenue_settled)
+        SELECT booking, 'SAMPLE-' || replace(booking::text,'-',''), player, fid, manager_id, name, court, court_name,
+            slot, reservation, sport_type, play_date, start_time, end_time, 'COMPLETED',
+            play_date + start_time - interval '2 hours', play_date + start_time - interval '110 minutes',
+            play_date + start_time, play_date + end_time, 'Sân Nhà · Vé trải nghiệm miễn phí mẫu',
+            'SAMPLE-' || booking::text, false, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, true
+        FROM jsonb_to_recordset('{tickets}') AS t(booking uuid, player uuid, fid uuid, manager_id uuid, name text,
+            court uuid, court_name text, slot uuid, reservation uuid, sport_type text, play_date date,
+            start_time time, end_time time)
+        ON CONFLICT (id) DO NOTHING;
+    """)
+    created = 0
+    for email, booking, stars, comment in submissions:
+        token = login(email)
+        existing = next((r for r in request("/facilities/reviews/mine", token) if r["bookingId"] == booking), None)
+        if existing is None:
+            request("/reviews/post-match", token, "POST", {
+                "bookingId": booking, "facilityReview": {"starRating": stars, "comment": comment},
+            }, expected=201)
+            created += 1
+        elif existing["starRating"] != stars or existing["comment"] != comment:
+            raise RuntimeError(f"Existing review differs for sample ticket {booking}, leaving it unchanged")
+    print(f"Created {created} sample reviews")
+    for slug, entries in samples.items():
+        path = "/facilities/" + catalog[slug]
+        summary = request(path + "/reviews")
+        check(f"{slug}: {summary['total']} reviews, score {summary['ratingAvg']}",
+              summary["total"] >= len(entries) and request(path)["ratingAvg"] == summary["ratingAvg"])
+
+
+def check_reviews(booking, player, member):
+    facility = f"/facilities/{booking['facilityId']}"
+    path = facility + "/reviews"
+    before = request(path)
+    review = {"bookingId": booking["id"], "facilityReview": {"starRating": 4, "comment": "  Simulation review  "}}
+    request("/facilities/reviews/mine", expected=401)
+    request("/reviews/post-match", member, "POST", review, expected=403)
+    for invalid in ({"starRating": 6}, {"starRating": 4, "comment": "x" * 501}):
+        request("/reviews/post-match", player, "POST", dict(review, facilityReview=invalid), expected=400)
+    request("/reviews/post-match", player, "POST", review, expected=201)
+    request("/reviews/post-match", player, "POST", review, expected=409)
+    after = request(path + "?stars=4&page=0")
+    check("verified reviews count once and update the public score",
+          after["total"] == before["total"] + 1 and after["counts"][3] == before["counts"][3] + 1
+          and after["ratingAvg"] == request(facility)["ratingAvg"])
+    check("public feedback does not include booking or player information",
+          after["items"][0]["comment"] == "Simulation review"
+          and all(item["starRating"] == 4 and set(item) <= {"id", "starRating", "comment", "createdAt"} for item in after["items"]))
+    check("only the author can link the review to a ticket",
+          any(r["bookingId"] == booking["id"] for r in request("/facilities/reviews/mine", player))
+          and all(r["bookingId"] != booking["id"] for r in request("/facilities/reviews/mine", member)))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seed-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--seed-only", action="store_true")
+    mode.add_argument("--seed-reviews", action="store_true", help="Add sample reviews on four venues, once per ticket")
+    mode.add_argument("--check-contention", action="store_true", help="Check simultaneous confirmations and timeout recovery")
+    mode.add_argument("--check-reviews", action="store_true", help="Complete one simulated booking and test court reviews")
+    mode.add_argument("--seed-activity", action="store_true", help="Seed players, bookings and lobbies without running payment tests")
     args = parser.parse_args()
     if not (STATE / "processes.json").exists():
         raise RuntimeError("No owned simulation environment is recorded. Start scripts/start-simulation.ps1 first.")
@@ -139,7 +430,14 @@ def main():
         raise RuntimeError("Unexpected simulation JWT algorithm")
     expected_signature = base64.urlsafe_b64encode(hmac.new(b"SimulationOnlyJwtSecretForLocalTesting2026NoRealAccounts", signed.encode(), hash_algorithm).digest()).decode().rstrip("=")
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
-    seed_venues()
+    if not (args.check_contention or args.check_reviews):
+        venues = seed_venues()
+    if args.seed_reviews:
+        seed_reviews(venues)
+        return
+    if args.seed_activity:
+        seed_activity(venues, admin)
+        return
     facilities = request("/facilities/mine", owner)
     facility = next((item for item in facilities if item["name"] == "San mo phong thanh toan"), None)
     if facility is None:
@@ -166,7 +464,7 @@ def main():
         request(f"/facilities/{facility_id}/courts", owner, "POST", {"courtName":"San A1 - trai nghiem","sportType":"BADMINTON","slots":demo_slots}, expected=201)
     day = (datetime.now(TZ) + timedelta(days=1)).date().isoformat()
     slots = request(f"/facilities/{facility_id}/slots?playDate={day}")
-    required_slots = 1 if args.seed_only else 6
+    required_slots = 1 if args.seed_only or args.check_contention or args.check_reviews else 6
     if sum(item["status"] == "AVAILABLE" and item["courtName"] == "ZZ - kiem thu API" for item in slots) < required_slots:
         request(f"/facilities/{facility_id}/courts", owner, "POST", {
             "courtName": "ZZ - kiem thu API", "sportType": "BADMINTON",
@@ -177,6 +475,9 @@ def main():
     (STATE / "fixtures.json").write_text(json.dumps({"facilityId": facility_id, "playDate": day}, indent=2), encoding="utf-8")
     check("sample facility and future slots available through Gateway", len(available) >= required_slots)
     if args.seed_only:
+        return
+    if args.check_contention:
+        check_contention(owner, player, facility_id, day, available[0]["slotId"])
         return
 
     def balance():
@@ -206,6 +507,25 @@ def main():
         sql("booking_db", f"UPDATE bookings SET {values} WHERE id='{booking_id}';")
         sql("facility_db", f"UPDATE court_slots SET {values} WHERE id='{slot_id}';")
 
+    def complete(booking):
+        now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
+        midnight = now.replace(hour=0, minute=0, second=0)
+        schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
+        request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
+        payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
+        check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
+        request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
+        request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":80000})
+        schedule(booking, max(midnight, now - timedelta(minutes=30)), now - timedelta(seconds=1))
+        request(f"/bookings/{booking['id']}/complete", owner, "POST", {})
+
+    if args.check_reviews:
+        booking = create_booking()
+        request("/reviews/post-match", player, "POST", {"bookingId": booking["id"], "facilityReview": {"starRating": 5}}, expected=409)
+        complete(booking)
+        check_reviews(booking, player, login("player02@sannha.test"))
+        return
+
     initial = balance()
     booking = create_booking(matchmaking=True)
     member = login("player02@sannha.test")
@@ -230,16 +550,7 @@ def main():
     check("payment order remains confirmed", existing["status"] == "CONFIRMED")
     check("deposit retry is idempotent", Decimal(str(request(f"/bookings/{booking['id']}", player)["depositPaid"])) == 40000)
     request(f"/bookings/{booking['id']}/cancel", other_owner, "POST", {"cancelReason": "OWNER_CANCEL"}, expected=403)
-    now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
-    midnight = now.replace(hour=0, minute=0, second=0)
-    schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
-    request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
-    payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
-    check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
-    request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})
-    request(f"/admin/bank-transfers/{payment['orderId']}", admin, "POST", {"status":"CONFIRMED", "bankTransactionRef":"SIM"+uuid.uuid4().hex, "receivedAmount":80000})
-    schedule(booking, max(midnight, now - timedelta(minutes=30)), now - timedelta(seconds=1))
-    request(f"/bookings/{booking['id']}/complete", owner, "POST", {})
+    complete(booking)
     for attempt in range(30):
         rooms = request("/lobbies/mine", member)
         if any(item["id"] == lobby["id"] and item["status"] == "COMPLETED" for item in rooms):
@@ -270,6 +581,7 @@ def main():
     refund = next(r for r in request("/admin/bank-refunds", admin) if r["bookingCode"] == booking["bookingCode"])
     request(f"/admin/bank-refunds/{refund['id']}", admin, "POST", {"transferReference":"SIMREFUND"+uuid.uuid4().hex})
     check("admin refund recording updates customer refund status", request(f"/bookings/{booking['id']}", player)["refundStatus"] == "SUCCESS")
+    now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
     booking = create_booking()
     schedule(booking, now + timedelta(hours=1), now + timedelta(hours=2))
     request(f"/bookings/{booking['id']}/cancel", player, "POST", {"cancelReason": "USER_CANCEL"})

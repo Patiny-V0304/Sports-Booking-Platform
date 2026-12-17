@@ -19,8 +19,9 @@ import BankReviewPanel from '../components/BankReviewPanel';
 import OwnerBookingAction from '../components/OwnerBookingAction';
 import { bookingAmounts, ownerActionAvailable } from '../api/payment-state.js';
 import { api, isDemo, request } from '../api/client';
+import { venueUrl } from '../api/venue-url';
 import { demoUser, demoFacilities } from '../api/demo';
-import { SPORTS, LEVELS, STATUS, today, addDays, dateLabel, money, timeLabel } from '../api/domain';
+import { SPORTS, LEVELS, STATUS, today, addDays, dateLabel, money, timeLabel, bookingStatus, bookingNotice } from '../api/domain';
 import { useApp } from '../context';
 import { useLoad, Loading, ErrorState, EmptyState, Modal, SportIcon } from '../components/ui';
 
@@ -293,7 +294,11 @@ export function ManagementPage() {
     );
   }
 
-  const list = bookings.data || [];
+  const list = (bookings.data || []).map(b => ({ ...b, status: bookingStatus(b) }));
+  const waiting = new Map();
+  for (const b of list) {
+    if (b.status === 'REQUESTED') waiting.set(b.slotId, (waiting.get(b.slotId) || 0) + 1);
+  }
   const completed = list.filter(b => b.status === 'COMPLETED');
 
   return (
@@ -350,7 +355,7 @@ export function ManagementPage() {
               </label>
 
               <div className="inline-actions">
-                {current?.status === 'ACTIVE' && <Link className="button secondary compact" to={`/san/${facilityId}`}>Sơ đồ, giá &amp; vị trí</Link>}
+                {current?.status === 'ACTIVE' && <Link className="button secondary compact" to={venueUrl(facilityId)}>Sơ đồ, giá &amp; vị trí</Link>}
                 <button
                   type="button"
                   className="button secondary compact"
@@ -442,6 +447,10 @@ export function ManagementPage() {
                             <span className={`status-badge status-${b.status.toLowerCase()}`}>
                               {STATUS[b.status]}
                             </span>
+                            {bookingNotice(b) && <small>{bookingNotice(b)}</small>}
+                            {b.status === 'REQUESTED' && waiting.get(b.slotId) > 1 && (
+                              <small>{waiting.get(b.slotId)} yêu cầu cùng ca</small>
+                            )}
                           </td>
                           <td>
                             <strong className="mono">
@@ -464,7 +473,7 @@ export function ManagementPage() {
                                 <button
                                   type="button"
                                   className="button secondary compact"
-                                  disabled={isDemo || !ownerActionAvailable(b, 'complete')}
+                                  disabled={!ownerActionAvailable(b, 'complete')}
                                   title="Chỉ hoàn tất sau giờ chơi và khi đã nhận đủ tiền"
                                   onClick={() => action(b, 'complete')}
                                 >
@@ -642,7 +651,7 @@ function OwnerForm({ type, facilityId, onClose }) {
             </label>
             <label>
               Địa chỉ chi tiết
-              <input name="address" required placeholder="Số nhà, tên đường, quận/huyện, TP.HCM" />
+              <input name="address" required placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" />
             </label>
             <div className="form-row">
               <label>

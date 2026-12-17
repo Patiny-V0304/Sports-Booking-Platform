@@ -60,6 +60,18 @@ test('Vietnamese visitor questions work with accents, abbreviations and date rol
   assert.equal(localIntent('Cách ghép đội?').topic, 'TEAM');
 });
 
+test('Dĩ An and Bình Dương searches keep their area when the provider omits it', async () => {
+  assert.equal(localIntent('Tìm sân Dĩ An').area, 'Dĩ An');
+  assert.equal(localIntent('Cầu lông ở Bình Dương').area, 'Dĩ An');
+  const answer = await answerQuestion('Cầu lông Di An ngày mai', null, {
+    interpret: async () => ({ topic: 'SEARCH', sport: 'BADMINTON', date: addDays(today(), 1), area: null }),
+    facilities: demo.facilities,
+  });
+  assert.equal(answer.filters.area, 'Dĩ An');
+  assert.deepEqual(answer.matches.map(m => m.name), ['Sân cầu lông Hùng Cường', 'CLB cầu lông Thiên Phú']);
+  assert.equal(new URL(answer.action.to, 'https://sannha.test').searchParams.get('area'), 'Dĩ An');
+});
+
 test('follow-up requests keep the date and sport, apply time and budget, and link to an available slot', async () => {
   const options = { facilities: demo.facilities };
   const first = await answerQuestion('Tìm sân cầu lông ngày mai', null, options);

@@ -29,7 +29,7 @@ export function enrichFacility(f, slots) {
 }
 const live = {
   ...createBookingApi(request),
-  facilities: async ({ date, lat = 10.8018, lng = 106.7144, radiusKm = 10, signal }) => {
+  facilities: async ({ date, lat = 10.8018, lng = 106.7144, radiusKm = 20, signal }) => {
     const facilities = await request(`/facilities/nearby?${params({ lat, lng, radiusKm })}`, { signal });
     // The isolated checkout fixture is a technical test record with no physical address.
     const publicVenues = facilities.filter(f => !(f.name === 'San mo phong thanh toan' && f.address === 'Du lieu thu nghiem - TP. Ho Chi Minh'));

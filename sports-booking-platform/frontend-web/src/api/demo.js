@@ -1,4 +1,5 @@
 import { today, addDays, bookingStatus, cancelPreview } from './domain.js';
+import { ownerActionAvailable } from './payment-state.js';
 
 import { venues, courtNames, hours, priceAt } from './venues.js';
 
@@ -6,6 +7,14 @@ export const demoFacilities = venues.map(v => ({ ...v, price: Math.min(...v.week
 const KEY = 'sannha-demo-v2';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { bookings: [], joins: [], lobbies: [] }; } catch { return { bookings: [], joins: [], lobbies: [] }; } };
 const write = data => { localStorage.setItem(KEY, JSON.stringify(data)); };
+function closeCompetingRequests(data, slotId) {
+  for (const b of data.bookings) {
+    if (b.slotId === slotId && bookingStatus(b) === 'REQUESTED') {
+      b.status = 'EXPIRED';
+      b.cancelReason = 'SLOT_TAKEN';
+    }
+  }
+}
 function checkInBooking(token) {
   const b = read().bookings.find(x => x.qrCheckinToken === token.trim());
   if (!b) throw new Error('Mã check-in không hợp lệ.');
@@ -39,9 +48,35 @@ export function demoLobbies() {
     ...read().lobbies,
   ];
 }
+function demoReviews(id, page = 0, stars = 0) {
+  const all = (read().reviews || []).filter(r => r.facilityId === id);
+  const counts = [0, 0, 0, 0, 0];
+  for (const r of all) counts[r.starRating - 1]++;
+  const ratingAvg = all.length ? all.reduce((sum, r) => sum + r.starRating, 0) / all.length : 0;
+  const items = all.filter(r => !stars || r.starRating === stars).slice(page * 5, page * 5 + 5)
+    .map(({ id, starRating, comment, createdAt }) => ({ id, starRating, comment, createdAt }));
+  return { counts, ratingAvg, total: all.length, items, page, pageSize: 5 };
+}
 export const demo = {
-  facilities: async ({ date }) => demoFacilities.map(f => ({ ...f, slots: demoSlots(f.id, date) })),
-  facility: async id => { const f = demoFacilities.find(x => x.id === id); if (!f) throw new Error('Không tìm thấy sân.'); return f; },
+  facilities: async ({ date }) => demoFacilities.map(f => ({ ...f, ratingAvg: demoReviews(f.id).ratingAvg, slots: demoSlots(f.id, date) })),
+  facility: async id => { const f = demoFacilities.find(x => x.id === id); if (!f) throw new Error('Không tìm thấy sân.'); return { ...f, ratingAvg: demoReviews(id).ratingAvg }; },
+  facilityReviews: async (id, page, stars) => demoReviews(id, page, stars),
+  myReviews: async () => (read().reviews || []).map(({ bookingId, starRating, comment }) => ({ bookingId, starRating, comment })),
+  reviewFacility: async (bookingId, starRating, comment = '') => {
+    const data = read(), b = data.bookings.find(item => item.id === bookingId);
+    if (!b || b.bookerId !== demoUser.userId || b.status !== 'COMPLETED') throw new Error('Chỉ được đánh giá sau khi hoàn tất ca chơi.');
+    data.reviews ??= [];
+    if (data.reviews.some(r => r.bookingId === bookingId)) throw new Error('Bạn đã đánh giá sân cho vé này rồi.');
+    if (!Number.isInteger(starRating) || starRating < 1 || starRating > 5 || comment.length > 500) throw new Error('Đánh giá không hợp lệ.');
+    data.reviews.unshift({ id: crypto.randomUUID(), bookingId, facilityId: b.facilityId, starRating,
+      comment: comment.trim() || null, createdAt: new Date().toISOString() });
+    write(data);
+  },
+  completeBooking: async id => {
+    const data = read(), b = data.bookings.find(item => item.id === id);
+    if (!b || !ownerActionAvailable(b, 'complete')) throw new Error('Ca chưa kết thúc hoặc chưa thanh toán đủ.');
+    b.status = 'COMPLETED'; write(data); return b;
+  },
   slots: async (id, day) => demoSlots(id, day),
   login: async () => demoUser,
   register: async data => ({ ...demoUser, fullName: data.fullName, role: data.role }),
@@ -63,7 +98,11 @@ export const demo = {
       contactName: request.contactName || user.fullName, contactPhone: request.contactPhone || '0901234567', note: request.note,
       depositPaid: 0, balancePaid: 0, depositAmount: 40000, remainingAmount: slot.price - 40000, status: 'REQUESTED', createdAt: new Date().toISOString(),
       hasMatchmaking: request.hasMatchmaking, rescheduleCount: 0, qrCheckinToken: `DEMO-${crypto.randomUUID()}` };
-    const data = read(); data.bookings.unshift(booking); write(data);
+    const data = read();
+    if (data.bookings.some(b => b.bookerId === user.userId && b.slotId === slot.slotId && bookingStatus(b) === 'REQUESTED')) {
+      throw new Error('Bạn đã gửi yêu cầu cho ca này. Hãy xem trong Lịch đặt.');
+    }
+    data.bookings.unshift(booking); write(data);
     return { booking, paymentMode: 'AWAITING_OWNER' };
   },
   booking: async id => { const b = read().bookings.find(x => x.id === id); if (!b) throw new Error('Không tìm thấy đơn.'); return { ...b, status: bookingStatus(b) }; },
@@ -71,10 +110,12 @@ export const demo = {
   createPayment: async id => { const b = await demo.booking(id); if (!['PENDING', 'CHECKED_IN'].includes(b.status)) throw new Error('Đơn chưa sẵn sàng thanh toán.'); return { paymentMode: 'SIMULATION', amount: b.status === 'PENDING' ? b.depositAmount : b.remainingAmount }; },
   confirmBooking: async id => {
     const data = read(), b = data.bookings.find(x => x.id === id);
-    if (!b || b.status !== 'REQUESTED') throw new Error('Đơn không còn chờ xác nhận.');
+    if (!b || bookingStatus(b) !== 'REQUESTED') throw new Error('Đơn không còn chờ xác nhận.');
     const slot = demoSlots(b.facilityId, b.playDate).find(s => s.slotId === b.slotId);
     if (!slot || slot.status !== 'AVAILABLE') throw new Error('Khung giờ đã được giữ cho đơn khác.');
-    b.status = 'PENDING'; b.confirmedAt = new Date().toISOString(); b.depositDeadline = new Date(Date.now() + 300000).toISOString(); write(data); return b;
+    b.status = 'PENDING'; b.confirmedAt = new Date().toISOString(); b.depositDeadline = new Date(Date.now() + 300000).toISOString();
+    closeCompetingRequests(data, b.slotId);
+    write(data); return b;
   },
   ownerCancel: async id => {
     const data = read(), b = data.bookings.find(x => x.id === id);
@@ -99,7 +140,9 @@ export const demo = {
     const data = read(), b = data.bookings.find(x => x.id === id);
     if (!b || !cancelPreview(b).canRescheduleInstead) throw new Error('Đơn không đủ điều kiện đổi lịch.');
     const slot = demoSlots(facility.id, day).find(s => s.slotId === slotId);
-    if (!slot || slot.status !== 'AVAILABLE' || slot.price !== b.courtPrice) throw new Error('Chọn khung giờ trống có cùng giá với lịch cũ.');
+    if (!slot || slot.status !== 'AVAILABLE' || slot.price !== b.courtPrice || facility.id !== b.facilityId || slot.sportType !== b.sportType)
+      throw new Error('Chọn ca trống cùng cụm sân, môn và mức giá với lịch cũ.');
+    closeCompetingRequests(data, slotId);
     Object.assign(b, slot, { slotId, rescheduleCount: 1, status: 'BOOKED' });
     for (const lobby of data.lobbies.filter(l => l.bookingId === id)) {
       Object.assign(lobby, { playDate: b.playDate, startTime: b.startTime, endTime: b.endTime });

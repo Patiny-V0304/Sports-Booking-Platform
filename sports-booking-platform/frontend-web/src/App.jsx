@@ -150,11 +150,9 @@ export default function App() {
           <div className="header-inner">
             <div className="header-brand-group">
               <Brand />
-              {(isDemo || paymentRuntime.data?.simulation) && (
-                <span className="demo-pill">
-                  {isDemo ? 'Bản trải nghiệm' : 'Thanh toán mô phỏng'}
-                </span>
-              )}
+              <span className="brand-tagline">
+                {isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
+              </span>
             </div>
 
             <nav className="main-nav" aria-label="Điều hướng chính">
@@ -265,7 +263,7 @@ export default function App() {
             <Route path="/" element={<Explorer />} />
             <Route path="/tim-san" element={<Explorer catalogMode />} />
             <Route path="/yeu-thich" element={<Explorer savedOnly />} />
-            <Route path="/san/:id" element={<FacilityPage key={location.pathname + location.search} />} />
+            <Route path="/san/:id" element={<FacilityPage />} />
             <Route path="/lich-dat" element={<BookingsPage />} />
             <Route path="/dong-doi" element={<Community />} />
             <Route path="/quan-ly" element={<ManagementPage />} />
@@ -292,7 +290,7 @@ export default function App() {
               <div className="footer-brand">
                 <Brand />
                 <p className="footer-desc">
-                  Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP. Hồ Chí Minh.
+                  Tìm sân cầu lông, pickleball, bóng bàn và kết nối với người chơi tại TP.HCM và Dĩ An, Bình Dương.
                 </p>
                 <nav className="footer-social" aria-label="Mạng xã hội">
                   <a href="https://facebook.com/" target="_blank" rel="noopener noreferrer" aria-label="Facebook">

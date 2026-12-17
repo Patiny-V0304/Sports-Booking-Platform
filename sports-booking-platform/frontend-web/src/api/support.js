@@ -1,4 +1,5 @@
 import { addDays, dateLabel, DISTRICTS, filterFacilities, isDateString, money, normalizeText, SPORTS, timeLabel, today } from './domain.js';
+import { venueUrl } from './venue-url.js';
 
 const tickets = { to: '/lich-dat', label: 'Xem lịch đặt' };
 const catalog = { to: '/tim-san', label: 'Tìm sân' };
@@ -8,7 +9,7 @@ const ownerSignup = { type: 'registerOwner', label: 'Đăng ký chủ sân' };
 
 const guides = {
   HELLO: ['Chào bạn! Bạn muốn chơi môn gì, ở đâu và vào lúc nào? Mình cũng có thể giải thích cách đặt sân, cọc và ghép đội.', catalog],
-  BOOK: ['Chọn sân, ngày và một ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Sau khi chủ sân gọi xác nhận, bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
+  BOOK: ['Chọn sân, ngày và ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Yêu cầu hết hạn sau 30 phút hoặc khi đến giờ chơi, tùy mốc nào đến trước. Sân chỉ được giữ khi chủ sân xác nhận. Lúc đó bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
   DEPOSIT: ['Gửi yêu cầu không mất phí. Sau khi chủ sân gọi xác nhận, bạn có 5 phút để cọc 40.000đ. Mở Lịch đặt, chọn Đặt cọc và làm theo hướng dẫn thanh toán trên vé.', tickets],
   PAYMENT: ['Mở đúng vé, quét VietQR và chuyển đúng số tiền, nội dung hiển thị. Bấm “Tôi đã chuyển khoản” rồi chờ quản trị viên đối soát. Nếu đã chuyển, hãy kiểm tra trạng thái trước khi trả thêm. Phần còn lại được thanh toán sau check-in.', tickets],
   CANCEL: ['Mở Lịch đặt, chọn Hủy vé sân để xem số tiền dự kiến trước khi xác nhận. Nếu đã cọc, bạn được hoàn đủ khi hủy trước giờ chơi ít nhất 2 tiếng hoặc khi chủ sân hủy. Hủy muộn hoặc vắng mặt sẽ mất cọc. Khoản hoàn cần được đối soát.', tickets],
@@ -83,7 +84,9 @@ export function localIntent(message, day = today(), previousOwnerStep) {
   if (topic) return { topic };
   const sport = /\bcau long|badminton/.test(text) ? 'BADMINTON'
     : /pickle|pickel/.test(text) ? 'PICKLEBALL' : /bong ban|table tennis/.test(text) ? 'TABLE_TENNIS' : '';
-  const area = DISTRICTS.find(d => text.replace(/\bq\s*(\d+)/g, 'quan $1').includes(normalizeText(d).replace(/^tp /, '')));
+  const location = ' ' + text.replace(/\bq\s*(\d+)/g, 'quan $1') + ' ';
+  const area = DISTRICTS.find(d => location.includes(' ' + normalizeText(d).replace(/^tp /, '') + ' '))
+    ?? (location.includes(' binh duong ') ? 'Dĩ An' : undefined);
   const date = /\b(ngay kia|mot kia|ngay mot)\b/.test(text) ? addDays(day, 2)
     : /\bmai\b/.test(text) ? addDays(day, 1) : /\b(hom nay|toi nay|chieu nay|sang nay)\b/.test(text) ? day : '';
   const clock = message.toLowerCase().match(/\b([01]?\d|2[0-3])\s*(?:h|giờ|gio|:)\s*([0-5]\d)?/);
@@ -125,7 +128,7 @@ async function search(intent, previous, facilities, signal) {
       return [{
         name: f.name,
         detail: [slot.courtName, timeLabel(slot.startTime) + '–' + timeLabel(slot.endTime), money(slot.price)].join(' · '),
-        to: '/san/' + encodeURIComponent(f.id) + '?' + new URLSearchParams({ ngay: filters.date, ca: slot.slotId }),
+        to: venueUrl(f.id, { date: filters.date, slotId: slot.slotId }),
       }];
     });
     const result = matches.length ? 'Có ' + matches.length + ' cụm sân còn chỗ. Chọn một ca để kiểm tra lại trước khi đặt.' : 'Chưa có ca trống phù hợp. Bạn có thể đổi ngày, giờ hoặc ngân sách.';
@@ -152,6 +155,7 @@ export async function answerQuestion(message, previous, { interpret, facilities,
   signal?.throwIfAborted();
   const ai = intent && intent.topic !== 'OTHER' && (intent.topic === 'SEARCH' || Object.hasOwn(guides, intent.topic));
   if (!ai) intent = local;
+  else if (intent.topic === 'SEARCH' && local.area) intent = { ...intent, area: local.area };
   const topic = intent.topic;
   const mode = ai ? 'ai' : 'local';
   if (topic === 'SEARCH') return { ...await search(intent, previous?.filters, facilities, signal), topic, mode };

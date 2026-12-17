@@ -8,6 +8,13 @@ Phương án đang sử dụng
 - Clone khác có thể sao chép scripts/receiver.example.yml đến vị trí trên và điền thông tin nhận tiền.
 - Triển khai bình thường dùng các biến môi trường trong booking-service/bank.env.example.
 
+Quy tắc đặt sân
+- Mỗi khách được gửi một yêu cầu đang chờ cho mỗi ca. Yêu cầu miễn phí chưa giữ chỗ và hết hạn sau 30 phút hoặc khi ca bắt đầu, tùy mốc nào đến trước.
+- Khi chủ sân xác nhận, một đơn chuyển sang chờ cọc và các yêu cầu còn lại cùng ca tự đóng. Người chơi xem lý do trong Lịch đặt, mục Lịch sử & đã hủy.
+- Ca chờ cọc hiển thị LOCKED. Khi cọc được xác nhận, trạng thái chuyển sang BOOKED. Sau khi hủy, đổi lịch hoặc hết hạn cọc, hệ thống mở lại ca cũ và thử lại mỗi 15 giây nếu đồng bộ thất bại. Tác vụ dọn đơn quá hạn chạy mỗi 30 giây.
+- Với cơ sở dữ liệu dùng ddl-auto=validate, chạy init-db/migrations/20261217-booking-slots.sql trên booking_db trước khi triển khai. Cập nhật facility-service trước booking-service để hỗ trợ LOCKED.
+- Kiểm tra trên môi trường mô phỏng bằng python scripts/check-simulation.py --check-contention. Lệnh tạo đơn trên sân kiểm thử và rút ngắn hạn của chính các đơn này để kiểm tra tự động trả sân.
+
 Trình bày qua frontend http://127.0.0.1:5173
 1. Đăng nhập người chơi, chọn sân/giờ và gửi yêu cầu miễn phí.
 2. Đăng nhập chủ sân, gọi khách và xác nhận. Sân được giữ độc quyền, chờ cọc 40.000đ trong 5 phút.

@@ -160,8 +160,8 @@ main { flex: 1; }
   letter-spacing: -.061em;
   white-space: nowrap;
 }
-.header-brand-group:has(.demo-pill) .brand-title { padding-bottom: 13px; }
-.demo-pill {
+.header-brand-group .brand-title { padding-bottom: 13px; }
+.brand-tagline {
   position: absolute;
   bottom: -1px;
   left: 50px;
@@ -1461,7 +1461,7 @@ select {
   color: var(--muted);
   margin: 12px 0 0;
 }
-.sidebar-trust svg { color: var(--success); }
+.sidebar-trust svg { color: var(--success); flex-shrink: 0; }
 
 /* ================= TABS, ADMISSION TICKET BOOKINGS & PANELS ================= */
 .panel {
@@ -2372,7 +2372,7 @@ td > small { display: block; color: var(--muted); margin-top: 3px; }
   .header-inner { min-height: 66px; }
   .header-inner .brand-title { font-size: 1.32rem; }
   .header-inner .brand-mark { width: 32px; height: 32px; }
-  .demo-pill { left: 38px; font-size: .56rem; }
+  .brand-tagline { left: 38px; font-size: .56rem; }
   .nav-actions .button.login-btn { font-size: .78rem; padding: 8px 12px; min-height: 38px; gap: 5px; }
   .mobile-menu-btn, .header-subtle-btn { width: 32px; }
   .home-search { --inset: 18px; }

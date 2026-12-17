@@ -4,25 +4,99 @@ TÀI KHOẢN MẪU ĐỂ TEST SÂN NHÀ
 Mật khẩu chung: SanNha@123456
 Đăng nhập bằng email HOẶC số điện thoại trong bảng.
 Đây là dữ liệu giả cho môi trường phát triển local.
+65 tài khoản gồm 1 quản trị viên, 12 chủ sân, 50 khách hoạt động và 2 khách bị khóa.
+Điểm uy tín và trình độ trong bảng là giá trị khởi tạo, có thể thay đổi khi sử dụng.
 
-Vai trò          | Email                | Số điện thoại | Họ tên          | Điểm uy tín | Trạng thái
------------------|----------------------|---------------|-----------------|-------------|-----------
-ADMIN            | admin@sannha.test    | 0900000001    | Quản trị mẫu    | 100         | ACTIVE
-FACILITY_MANAGER | owner01@sannha.test  | 0900000002    | Chủ sân Kỳ Hòa  | 100         | ACTIVE
-FACILITY_MANAGER | owner02@sannha.test  | 0900000003    | Chủ sân 426 | 100       | ACTIVE
-FACILITY_MANAGER | owner03@sannha.test  | 0900000008    | Chủ sân Ông Địa | 100       | ACTIVE
-FACILITY_MANAGER | owner04@sannha.test  | 0900000009    | Chủ sân Hoa Lư   | 100        | ACTIVE
-FACILITY_MANAGER | owner05@sannha.test  | 0900000010    | Chủ sân Phú Thọ  | 100        | ACTIVE
-FACILITY_MANAGER | owner06@sannha.test  | 0900000011    | Chủ sân Botanica | 100        | ACTIVE
-PLAYER           | player01@sannha.test | 0900000004    | Nguyễn Minh Anh | 100         | ACTIVE
-PLAYER           | player02@sannha.test | 0900000005    | Trần Hoàng Nam  | 90          | ACTIVE
-PLAYER           | player03@sannha.test | 0900000006    | Lê Thảo Linh    | 70          | ACTIVE
-PLAYER           | banned@sannha.test   | 0900000007    | Người chơi bị khóa | 20       | BANNED
+Vai trò          | Email                | Điện thoại | Họ tên               | Uy tín gốc | Trạng thái | Môn        | Trình độ
+-----------------|----------------------|------------|----------------------|------------|------------|------------|------------
+ADMIN            | admin@sannha.test    | 0900000001 | Quản trị mẫu         | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner01@sannha.test  | 0900000002 | Chủ sân Kỳ Hòa       | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner02@sannha.test  | 0900000003 | Chủ sân 426          | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner03@sannha.test  | 0900000008 | Chủ sân Ông Địa      | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner04@sannha.test  | 0900000009 | Chủ sân Hoa Lư       | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner05@sannha.test  | 0900000010 | Chủ sân Phú Thọ      | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner06@sannha.test  | 0900000011 | Chủ sân Botanica     | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner07@sannha.test  | 0900000012 | Chủ sân Hùng Cường   | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner08@sannha.test  | 0900000013 | Chủ sân Thiên Phú    | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner09@sannha.test  | 0900000014 | Chủ sân Dĩ An Club   | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner10@sannha.test  | 0900000015 | Chủ sân Bình An      | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner11@sannha.test  | 0900000016 | Chủ sân B.Pickleball | 100        | ACTIVE     | –          | –
+FACILITY_MANAGER | owner12@sannha.test  | 0900000017 | Chủ sân An Bình      | 100        | ACTIVE     | –          | –
+PLAYER           | player01@sannha.test | 0900000004 | Nguyễn Minh Anh      | 100        | ACTIVE     | Cầu lông   | Mới bắt đầu
+PLAYER           | player02@sannha.test | 0900000005 | Trần Hoàng Nam       | 90         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player03@sannha.test | 0900000006 | Lê Thảo Linh         | 70         | ACTIVE     | Bóng bàn   | Khá
+PLAYER           | player04@sannha.test | 0900000018 | Phạm Gia Huy         | 93         | ACTIVE     | Cầu lông   | Trung bình
+PLAYER           | player05@sannha.test | 0900000019 | Võ Khánh Vy          | 79         | ACTIVE     | Pickleball | Tốt
+PLAYER           | player06@sannha.test | 0900000020 | Đặng Quốc Bảo        | 96         | ACTIVE     | Bóng bàn   | Khá
+PLAYER           | player07@sannha.test | 0900000021 | Bùi Ngọc Hân         | 82         | ACTIVE     | Cầu lông   | Mới bắt đầu
+PLAYER           | player08@sannha.test | 0900000022 | Huỳnh Tuấn Kiệt      | 99         | ACTIVE     | Cầu lông   | Trung bình
+PLAYER           | player09@sannha.test | 0900000023 | Trương Hải Yến       | 85         | ACTIVE     | Pickleball | Khá
+PLAYER           | player10@sannha.test | 0900000024 | Đỗ Công Minh         | 71         | ACTIVE     | Pickleball | Tốt
+PLAYER           | player11@sannha.test | 0900000025 | Phan Quỳnh Như       | 88         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player12@sannha.test | 0900000026 | Vũ Anh Khoa          | 74         | ACTIVE     | Pickleball | Mới bắt đầu
+PLAYER           | player13@sannha.test | 0900000027 | Ngô Nhật Hạ          | 91         | ACTIVE     | Cầu lông   | Khá
+PLAYER           | player14@sannha.test | 0900000028 | Cao Đăng Khôi        | 77         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player15@sannha.test | 0900000029 | Dương Ngọc Trâm      | 94         | ACTIVE     | Bóng bàn   | Tốt
+PLAYER           | player16@sannha.test | 0900000030 | Nguyễn Thành Đạt     | 80         | ACTIVE     | Cầu lông   | Khá
+PLAYER           | player17@sannha.test | 0900000031 | Trần Hoài Thương     | 97         | ACTIVE     | Pickleball | Mới bắt đầu
+PLAYER           | player18@sannha.test | 0900000032 | Lê Đức Duy           | 83         | ACTIVE     | Bóng bàn   | Trung bình
+PLAYER           | player19@sannha.test | 0900000033 | Lý Thanh Tâm         | 100        | ACTIVE     | Cầu lông   | Khá
+PLAYER           | player20@sannha.test | 0900000034 | Mai Bảo Ngọc         | 86         | ACTIVE     | Cầu lông   | Tốt
+PLAYER           | player21@sannha.test | 0900000035 | Hồ Minh Quân         | 72         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player22@sannha.test | 0900000036 | Tạ Phương Anh        | 89         | ACTIVE     | Pickleball | Mới bắt đầu
+PLAYER           | player23@sannha.test | 0900000037 | Đinh Trung Hiếu      | 75         | ACTIVE     | Pickleball | Mới bắt đầu
+PLAYER           | player24@sannha.test | 0900000038 | Lưu Thùy Dung        | 92         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player25@sannha.test | 0900000039 | Đoàn Khải Hoàn       | 78         | ACTIVE     | Cầu lông   | Tốt
+PLAYER           | player26@sannha.test | 0900000040 | Nguyễn Như Ý         | 95         | ACTIVE     | Pickleball | Khá
+PLAYER           | player27@sannha.test | 0900000041 | Võ Hữu Phúc          | 81         | ACTIVE     | Bóng bàn   | Mới bắt đầu
+PLAYER           | player28@sannha.test | 0900000042 | Phạm Kim Ngân        | 98         | ACTIVE     | Cầu lông   | Trung bình
+PLAYER           | player29@sannha.test | 0900000043 | Hà Xuân Trường       | 84         | ACTIVE     | Pickleball | Khá
+PLAYER           | player30@sannha.test | 0900000044 | Bùi Thu Hà           | 70         | ACTIVE     | Bóng bàn   | Tốt
+PLAYER           | player31@sannha.test | 0900000045 | Trần Nhật Minh       | 87         | ACTIVE     | Cầu lông   | Trung bình
+PLAYER           | player32@sannha.test | 0900000046 | Lê Thanh Mai         | 73         | ACTIVE     | Cầu lông   | Mới bắt đầu
+PLAYER           | player33@sannha.test | 0900000047 | Đặng Hải Đăng        | 90         | ACTIVE     | Pickleball | Mới bắt đầu
+PLAYER           | player34@sannha.test | 0900000048 | Nguyễn Ngọc Ánh      | 76         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player35@sannha.test | 0900000049 | Huỳnh Gia Bảo        | 93         | ACTIVE     | Pickleball | Khá
+PLAYER           | player36@sannha.test | 0900000050 | Đỗ Bích Ngọc         | 79         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player37@sannha.test | 0900000051 | Phan Hồng Phúc       | 96         | ACTIVE     | Cầu lông   | Mới bắt đầu
+PLAYER           | player38@sannha.test | 0900000052 | Vũ Minh Châu         | 82         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player39@sannha.test | 0900000053 | Trương Duy Anh       | 99         | ACTIVE     | Bóng bàn   | Khá
+PLAYER           | player40@sannha.test | 0900000054 | Hồ Mỹ Duyên          | 85         | ACTIVE     | Cầu lông   | Tốt
+PLAYER           | player41@sannha.test | 0900000055 | Bùi Trọng Nghĩa      | 71         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player42@sannha.test | 0900000056 | Đinh Cẩm Tú          | 88         | ACTIVE     | Bóng bàn   | Mới bắt đầu
+PLAYER           | player43@sannha.test | 0900000057 | Trần Anh Tuấn        | 74         | ACTIVE     | Cầu lông   | Mới bắt đầu
+PLAYER           | player44@sannha.test | 0900000058 | Nguyễn Hà My         | 91         | ACTIVE     | Cầu lông   | Trung bình
+PLAYER           | player45@sannha.test | 0900000059 | Phạm Quang Huy       | 77         | ACTIVE     | Pickleball | Khá
+PLAYER           | player46@sannha.test | 0900000060 | Lâm Diệu Linh        | 94         | ACTIVE     | Pickleball | Trung bình
+PLAYER           | player47@sannha.test | 0900000061 | Võ Nguyên Khang      | 80         | ACTIVE     | Pickleball | Tốt
+PLAYER           | player48@sannha.test | 0900000062 | Đào Thiên Kim        | 97         | ACTIVE     | Pickleball | Khá
+PLAYER           | player49@sannha.test | 0900000063 | Nguyễn Tấn Phát      | 83         | ACTIVE     | Cầu lông   | Khá
+PLAYER           | player50@sannha.test | 0900000064 | Trần Ngọc Diệp       | 100        | ACTIVE     | Pickleball | Tốt
+PLAYER           | banned@sannha.test   | 0900000007 | Người chơi bị khóa   | 20         | BANNED     | –          | –
+PLAYER           | banned02@sannha.test | 0900000065 | Nguyễn Hữu Tài       | 15         | BANNED     | –          | –
 
 Tài khoản BANNED phải bị từ chối đăng nhập, dù nhập đúng mật khẩu.
 Trong môi trường mô phỏng, chạy python scripts/check-simulation.py --seed-only
-để nạp cả tài khoản và 6 cụm sân tương ứng, kèm lịch và giá cho 30 ngày.
+để nạp cả tài khoản và 12 cụm sân tương ứng, kèm lịch và giá cho 30 ngày.
+owner07 đến owner12 mỗi tài khoản quản lý một cụm sân tại Dĩ An, Bình Dương.
 owner01 còn quản lý sân kiểm thử thanh toán riêng của dự án.
+
+LỊCH TẬP VÀ PHÒNG GHÉP ĐỘI MẪU
+-------------------------------
+
+Chạy python scripts/check-simulation.py --seed-activity trong môi trường mô phỏng
+để nạp tài khoản, sân và hoạt động. Không cần chạy --seed-only trước.
+Mỗi người chơi có một lịch tập. Các ca tập trung từ 17h đến 21h.
+
+- player01–player12 mở 12 phòng ghép đội và mỗi người có thêm một đơn đã hủy.
+- player13–player24 xin tham gia các phòng tương ứng. Một số đã được duyệt.
+- player25–player36 có lịch tập riêng vào ngày thứ hai sau khi nạp.
+- player37–player44 đã đổi giờ một lần. Các tài khoản còn lại có lịch tập riêng.
+- Mở Lịch đặt để xem vé và Ghép đội để xem phòng. Phòng hết giờ sẽ ẩn khỏi danh sách mở.
+
+Lệnh nhận biết đơn mẫu qua ghi chú, không đặt thêm bản sao khi chạy lại.
+Chỉ dùng cọc mô phỏng. Liên kết VietQR của chủ phòng chỉ là ví dụ.
+Không chuyển tiền, không sử dụng thông tin ngân hàng thật.
 
 NẠP TÀI KHOẢN VÀO BACKEND
 ------------------------
@@ -63,11 +137,10 @@ KỊCH BẢN TEST GỢI Ý
 - player01: đặt sân, bật tìm đồng đội, xác nhận mô phỏng thanh toán và mở phòng.
 - player02: xin tham gia phòng của player01; host duyệt/từ chối yêu cầu.
 - player03: kiểm tra tuyển thêm thành viên, lọc sân và mức điểm uy tín khác nhau.
-- banned: kiểm tra thông báo tài khoản bị khóa.
+- banned và banned02: kiểm tra thông báo tài khoản bị khóa.
 
 Chỉ dùng dữ liệu mẫu cho VietQR/chia sẻ chi phí; không chuyển tiền thật khi test.
-Để thử tạo đơn local, cần bật PAYMENT_SIMULATION_ENABLED=true cho booking-service
-trước khi khởi động service. Thanh toán thật VNPay/MoMo chưa được tích hợp.
+Lệnh --seed-activity kiểm tra chế độ mô phỏng của API trước khi tạo đơn mẫu.
 
 LƯU Ý KHI NẠP LẠI
 -----------------
@@ -76,5 +149,6 @@ LƯU Ý KHI NẠP LẠI
   đã có đúng UUID/email/số điện thoại mẫu. Bảng trên mô tả dữ liệu lúc nạp lần đầu.
 - Nếu UUID/email/số điện thoại trùng một tài khoản khác, toàn bộ lần nạp sẽ dừng
   và rollback để bạn kiểm tra; script không ghi đè tài khoản đó.
-- Riêng file seed-test-accounts.sql chỉ thêm users. Dùng lệnh --seed-only ở trên để có cả sân và lịch.
+- File seed-test-accounts.sql chỉ thêm tài khoản và hồ sơ thể thao còn thiếu.
+- Dùng --seed-only để nạp cả sân và khung giờ trống mà không tạo hoạt động của khách.
 - Không đưa các tài khoản và mật khẩu dùng chung này lên môi trường production.

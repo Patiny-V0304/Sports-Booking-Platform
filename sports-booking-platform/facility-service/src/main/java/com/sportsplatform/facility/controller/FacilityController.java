@@ -39,6 +39,17 @@ public class FacilityController {
         return ResponseEntity.ok(ApiResponse.success("Thông tin cụm sân", FacilityView.of(facilityService.getActiveFacility(id))));
     }
 
+    @GetMapping("/facilities/{id}/reviews")
+    public ApiResponse<FacilityReviews> reviews(@PathVariable UUID id, @RequestParam(required = false) Integer stars,
+                                                 @RequestParam(defaultValue = "0") int page) {
+        return ApiResponse.success("Đánh giá sân", facilityService.reviews(id, stars, page));
+    }
+
+    @GetMapping("/facilities/reviews/mine")
+    public ApiResponse<List<FacilityReviews.Mine>> myReviews(@RequestHeader("X-User-Id") UUID userId) {
+        return ApiResponse.success("Đánh giá của bạn", facilityService.myReviews(userId));
+    }
+
     @GetMapping("/internal/facilities/{id}")
     public Facility internalFacility(@PathVariable UUID id) { return facilityService.getFacility(id); }
 

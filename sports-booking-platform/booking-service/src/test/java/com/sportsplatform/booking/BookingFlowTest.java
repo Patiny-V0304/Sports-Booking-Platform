@@ -29,6 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BookingFlowTest {
     @Autowired BookingService service;
     @Autowired BookingRepository bookings;
+    @Autowired BookingSlotRepository slotRecords;
+    @Autowired com.sportsplatform.booking.service.SlotCoordinator coordinator;
+    @Autowired com.sportsplatform.booking.service.BookingMaintenance maintenance;
     @Autowired VoucherRepository vouchers;
     @Autowired PaymentTransactionRepository payments;
     @Autowired BookingOutboxRepository outbox;
@@ -49,6 +52,7 @@ class BookingFlowTest {
     UUID player = UUID.randomUUID(), manager = UUID.randomUUID(), facilityId = UUID.randomUUID(), slotId = UUID.randomUUID();
     SlotLockResponse slot;
     @BeforeEach void setup() {
+        slotRecords.deleteAll();
         bankOrders.deleteAll(); orders.deleteAll(); entries.deleteAll(); withdrawals.deleteAll(); accounts.deleteAll(); payments.deleteAll(); outbox.deleteAll(); bookings.deleteAll(); vouchers.deleteAll();
         slot = new SlotLockResponse(slotId, UUID.randomUUID(), facilityId, "Sân Nhà", "A1", SportTypeEnum.BADMINTON, false,
                 LocalDate.now().plusDays(1), LocalTime.of(18,0), LocalTime.of(19,0), new BigDecimal("120000"));
@@ -62,6 +66,96 @@ class BookingFlowTest {
     }
     private Booking request(String voucher) {
         return (Booking) service.createBooking(player, new CreateBookingRequest(slotId, true, voucher, "MOMO", "Khach", "0901234567", null)).get("booking");
+    }
+
+    private Booking otherRequest(UUID target) {
+        return (Booking) service.createBooking(UUID.randomUUID(), new CreateBookingRequest(
+                target, false, null, null, "Khách khác", "0901234568", null)).get("booking");
+    }
+
+    @Test void duplicateSubmissionAndConcurrentConfirmationsHaveOneWinner() throws Exception {
+        var gate = new java.util.concurrent.CyclicBarrier(2);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> submit = () -> {
+                gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                try { request(null); return true; }
+                catch (IllegalStateException duplicate) { return false; }
+            };
+            var first = workers.submit(submit);
+            var second = workers.submit(submit);
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+            var a = bookings.findAll().getFirst();
+            var b = otherRequest(slotId);
+            when(facility.lockSlot(eq(slotId), any(), any())).thenReturn(slot);
+            var results = java.util.stream.Stream.of(a, b).map(candidate -> workers.submit(() -> {
+                gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                try { service.confirmRequest(manager, "FACILITY_MANAGER", candidate.getId()); return true; }
+                catch (IllegalStateException conflict) { return false; }
+            })).toList();
+            assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(bookings.findAll()).extracting(Booking::getStatus)
+                .containsExactlyInAnyOrder(BookingStatus.PENDING, BookingStatus.EXPIRED);
+        assertThat(bookings.findAll()).filteredOn(b -> b.getStatus() == BookingStatus.EXPIRED)
+                .singleElement().satisfies(b -> assertThat(b.getCancelReason()).isEqualTo("SLOT_TAKEN"));
+        verify(facility, times(1)).lockSlot(eq(slotId), any(), any());
+    }
+
+    @Test void waitingDeadlineIsCappedAtKickoffAndEnforcedBeforeSweep() {
+        Booking a = request(null), b = otherRequest(slotId);
+        var now = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertThat(a.getRequestDeadline()).isEqualTo(a.getCreatedAt().plusMinutes(30));
+        jdbc.update("update bookings set created_at = ? where id = ?", now.minusMinutes(31), a.getId());
+        jdbc.update("update bookings set play_date = ?, start_time = ? where id = ?", now.toLocalDate(), now.toLocalTime(), b.getId());
+        for (var candidate : List.of(a, b)) {
+            assertThatThrownBy(() -> service.confirmRequest(manager, "FACILITY_MANAGER", candidate.getId()))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("hết hạn");
+        }
+        maintenance.expireReservations();
+        assertThat(bookings.findAll()).allSatisfy(expired -> {
+            assertThat(expired.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+            assertThat(expired.getCancelReason()).isEqualTo("REQUEST_TIMEOUT");
+        });
+        verify(facility, never()).lockSlot(any(), any(), any());
+        assertThat(request(null).getStatus()).isEqualTo(BookingStatus.REQUESTED);
+    }
+
+    @Test void retryBeforeSweepPreservesTimeoutReasonOnOlderRequest() {
+        Booking first = request(null);
+        jdbc.update("update bookings set created_at = ? where id = ?", first.getCreatedAt().minusMinutes(31), first.getId());
+        assertThat(create(null).getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(bookings.findById(first.getId()).orElseThrow().getCancelReason()).isEqualTo("REQUEST_TIMEOUT");
+    }
+
+    @Test void cancellationRollbackKeepsSlotAndFailedReleaseIsRetried() {
+        Booking booked = create(null);
+        Runnable cancel = () -> service.cancelBooking(player, "PLAYER", booked.getId(), new CancelBookingRequest("USER_CANCEL"));
+        transactions.executeWithoutResult(tx -> { cancel.run(); tx.setRollbackOnly(); });
+        verify(facility, never()).updateSlotStatus(any(), eq("AVAILABLE"), any(), any());
+        assertThat(slotRecords.findByReleaseReservationIdIsNotNull()).isEmpty();
+        doThrow(new IllegalStateException("offline")).doNothing().when(facility)
+                .updateSlotStatus(eq(slotId), eq("AVAILABLE"), eq(booked.getId()), any());
+        cancel.run();
+        assertThat(slotRecords.findByReleaseReservationIdIsNotNull()).hasSize(1);
+        coordinator.retryReleases();
+        coordinator.retryReleases();
+        verify(facility, times(2)).updateSlotStatus(eq(slotId), eq("AVAILABLE"), eq(booked.getId()), any());
+        assertThat(slotRecords.findByReleaseReservationIdIsNotNull()).isEmpty();
+    }
+
+    @Test void movingToAnotherSlotClosesItsRequestsAndReleasesOnlyTheOldSlot() {
+        var original = create(null);
+        service.simulatePayment(player, original.getId());
+        UUID destination = UUID.randomUUID();
+        var target = new SlotLockResponse(destination, slot.courtId(), facilityId, "Sân Nhà", "A1",
+                SportTypeEnum.BADMINTON, false, slot.playDate(), LocalTime.of(19,0), LocalTime.of(20,0), slot.price());
+        when(facility.getSlot(destination)).thenReturn(target);
+        when(facility.lockSlot(eq(destination), eq(player), any())).thenReturn(target);
+        var waiting = otherRequest(destination);
+        service.rescheduleBooking(player, original.getId(), destination);
+        assertThat(bookings.findById(waiting.getId()).orElseThrow().getCancelReason()).isEqualTo("SLOT_TAKEN");
+        verify(facility).updateSlotStatus(eq(slotId), eq("AVAILABLE"), eq(original.getId()), any());
+        verify(facility, never()).updateSlotStatus(eq(destination), eq("AVAILABLE"), any(), any());
     }
     @Test void createPayAndRetryDoesNotDoubleCharge() {
         Booking booking = create(null);
@@ -148,9 +242,23 @@ class BookingFlowTest {
             tx.setRollbackOnly();
         });
         var reservation = org.mockito.ArgumentCaptor.forClass(UUID.class);
-        verify(facility).updateSlotStatus(eq(slotId), eq("BOOKED"), eq(b.getId()), reservation.capture());
+        verify(facility).updateSlotStatus(eq(slotId), eq("LOCKED"), eq(b.getId()), reservation.capture());
         verify(facility).updateSlotStatus(slotId, "AVAILABLE", b.getId(), reservation.getValue());
         assertThat(bookings.findById(b.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.REQUESTED);
+    }
+
+    @Test void failedReleaseAfterConfirmationRollbackIsRetried() {
+        Booking b = request(null);
+        doThrow(new IllegalStateException("offline")).doNothing().when(facility)
+                .updateSlotStatus(eq(slotId), eq("AVAILABLE"), eq(b.getId()), any());
+        transactions.executeWithoutResult(tx -> {
+            service.confirmRequest(manager, "FACILITY_MANAGER", b.getId());
+            tx.setRollbackOnly();
+        });
+        var pending = slotRecords.findByReleaseReservationIdIsNotNull().getFirst();
+        coordinator.retryReleases();
+        verify(facility, times(2)).updateSlotStatus(slotId, "AVAILABLE", b.getId(), pending.getReleaseReservationId());
+        assertThat(slotRecords.findByReleaseReservationIdIsNotNull()).isEmpty();
     }
 
     @Test void concurrentCheckInsPublishOneReminder() throws Exception {

@@ -23,6 +23,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class BookingService {
     private final BookingRepository bookingRepository;
+    private final SlotCoordinator slots;
     private final VoucherRepository voucherRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final OwnerWalletService wallet;
@@ -37,7 +38,12 @@ public class BookingService {
         if (req.paymentGateway() != null && !"MOMO".equals(req.paymentGateway())) {
             throw new IllegalArgumentException("Cổng thanh toán không hợp lệ");
         }
+        slots.lock(req.slotId());
         SlotLockResponse slot = facilityClient.getSlot(req.slotId());
+        if (bookingRepository.existsBySlotIdAndBookerIdAndStatusAndCreatedAtAfter(
+                req.slotId(), bookerId, BookingStatus.REQUESTED, now().minusMinutes(Booking.REQUEST_MINUTES))) {
+            throw new IllegalStateException("Bạn đã gửi yêu cầu cho ca này. Hãy xem trong Lịch đặt.");
+        }
         BigDecimal price = slot.price();
         BigDecimal facilityDiscount = BigDecimal.ZERO, platformDiscount = BigDecimal.ZERO;
         Voucher voucher = null;
@@ -79,9 +85,14 @@ public class BookingService {
 
     @Transactional
     public Booking confirmRequest(UUID actorId, String role, UUID bookingId) {
+        // Take the slot lock before any request row. Concurrent confirmations lock in the same order.
+        UUID slotId = bookingRepository.requestedSlot(bookingId)
+                .orElseThrow(() -> new IllegalStateException("Đơn không còn chờ xác nhận"));
+        slots.lock(slotId);
         Booking booking = locked(bookingId);
         FacilityInfo owner = requireFacilityManager(actorId, role, booking.getFacilityId());
         if (booking.getStatus() != BookingStatus.REQUESTED) throw new IllegalStateException("Đơn không còn chờ xác nhận");
+        if (!booking.getRequestDeadline().isAfter(now())) throw new IllegalStateException("Yêu cầu đặt sân đã hết hạn.");
         UUID reservationId = UUID.randomUUID();
         SlotLockResponse slot = facilityClient.lockSlot(booking.getSlotId(), booking.getBookerId(), reservationId);
         releaseOnRollback(booking.getSlotId(), bookingId, reservationId);
@@ -96,7 +107,8 @@ public class BookingService {
         booking.setConfirmedAt(now()); booking.setDepositDeadline(now().plusMinutes(5));
         booking.setStatus(BookingStatus.PENDING);
         // Owner confirmed the slot by phone. Keep it reserved while payment awaits manual review.
-        facilityClient.updateSlotStatus(booking.getSlotId(), "BOOKED", booking.getId(), reservationId);
+        facilityClient.updateSlotStatus(booking.getSlotId(), "LOCKED", booking.getId(), reservationId);
+        bookingRepository.closeCompetingRequests(slotId, now().minusMinutes(Booking.REQUEST_MINUTES));
         return booking;
     }
 
@@ -232,6 +244,7 @@ public class BookingService {
                 || Duration.between(now(), LocalDateTime.of(booking.getPlayDate(), booking.getStartTime())).toMinutes() < 120) {
             throw new IllegalStateException("Chỉ được đổi lịch một lần và trước giờ chơi ít nhất hai tiếng");
         }
+        slots.lock(newSlotId);
         UUID reservation = UUID.randomUUID();
         SlotLockResponse slot = facilityClient.lockSlot(newSlotId, bookerId, reservation);
         releaseOnRollback(newSlotId, bookingId, reservation);
@@ -240,6 +253,7 @@ public class BookingService {
             throw new IllegalArgumentException("Lịch mới phải cùng cụm sân, môn thể thao và mệnh giá");
         }
         facilityClient.updateSlotStatus(newSlotId, "BOOKED", bookingId, reservation);
+        bookingRepository.closeCompetingRequests(newSlotId, now().minusMinutes(Booking.REQUEST_MINUTES));
         release(booking);
         booking.setSlotId(newSlotId); booking.setCourtId(slot.courtId()); booking.setCourtName(slot.courtName());
         booking.setReservationId(reservation); booking.setPlayDate(slot.playDate());
@@ -376,8 +390,7 @@ public class BookingService {
     }
 
     private void release(Booking booking) {
-        if (booking.getReservationId() == null) return;
-        facilityClient.updateSlotStatus(booking.getSlotId(), "AVAILABLE", booking.getId(), booking.getReservationId());
+        slots.releaseAfterCommit(booking);
     }
 
     private void releaseVoucher(Booking booking) {
@@ -411,7 +424,10 @@ public class BookingService {
             @Override public void afterCompletion(int status) {
                 if (status == STATUS_ROLLED_BACK) {
                     try { facilityClient.updateSlotStatus(slotId, "AVAILABLE", bookingId, reservationId); }
-                    catch (RuntimeException ex) { log.warn("Cannot release slot {} for booking {} after rollback", slotId, bookingId, ex); }
+                    catch (RuntimeException ex) {
+                        log.warn("Retrying release of slot {} for booking {} after rollback", slotId, bookingId, ex);
+                        slots.queueFailedRollback(slotId, bookingId, reservationId);
+                    }
                 }
             }
         });

@@ -37,13 +37,18 @@ try {
   const renderCard = (date, slots) => renderToString(createElement(MemoryRouter, null,
     createElement(CourtCard, { facility: { ...venues[0], slots }, date })));
   const closed = renderCard(day, []);
+  assert.ok(closed.includes('href="/san/ky-hoa"') && !closed.includes('demo-1'));
+  assert.ok(closed.includes('href="/san/ky-hoa?ngay=' + tomorrow + '"'));
   assert.ok(closed.includes('Lịch ngày mai') && closed.includes('?ngay=' + tomorrow));
   assert.ok(!renderCard(day, [{ status: 'AVAILABLE' }]).includes('?ngay=' + tomorrow));
   assert.ok(!renderCard(tomorrow, []).includes('Lịch ngày mai'));
   console.log('Render OK venue images and schedule links');
-  for (const path of ['/', '/tim-san', '/lich-dat', '/dong-doi', '/yeu-thich', '/san/demo-1', '/quan-ly', '/tai-khoan', '/check-in?token=QR-test']) {
+  for (const path of ['/', '/tim-san', '/lich-dat', '/dong-doi', '/yeu-thich', '/san/ky-hoa', '/san/demo-1', '/quan-ly', '/tai-khoan', '/check-in?token=QR-test']) {
     const html = renderToString(createElement(MemoryRouter, { initialEntries: [path] }, createElement(App)));
     if (!html.includes('main-content')) throw new Error(`Missing application shell at ${path}`);
+    if (path === '/' || path === '/tim-san') {
+      assert.match(html, /<select[^>]*name="area"[^>]*>.*?<option[^>]*>Dĩ An<\/option>/s);
+    }
     if (!html.includes('Hỏi trợ lý Sân Nhà')) throw new Error(`Missing visitor assistant at ${path}`);
     console.log(`Render OK ${path}`);
   }

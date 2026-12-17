@@ -1,5 +1,6 @@
 app:
   support:
+    gemini-key-file: ""
     origin: "${FRONTEND_ORIGIN}"
     alternate-origin: "${FRONTEND_ORIGIN}"
   internal-key: "${INTERNAL_API_KEY}"

@@ -30,8 +30,10 @@ export function VenueMap({ facility, venue }) {
         </a>
       </div>
       {venue && <div className="venue-sources">
-        <a href={venue.source} target="_blank" rel="noopener noreferrer">Nguồn địa chỉ</a> · {' '}
-        <a href={venue.geo} target="_blank" rel="noopener noreferrer">Nguồn tọa độ</a>
+        <a href={venue.source} target="_blank" rel="noopener noreferrer">
+          {venue.source === venue.geo ? 'Nguồn địa chỉ và tọa độ' : 'Nguồn địa chỉ'}
+        </a>
+        {venue.source !== venue.geo && <> · <a href={venue.geo} target="_blank" rel="noopener noreferrer">Nguồn tọa độ</a></>}
       </div>}
     </div>
   );

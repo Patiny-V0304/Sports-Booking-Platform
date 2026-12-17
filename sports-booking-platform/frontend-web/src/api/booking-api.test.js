@@ -74,12 +74,33 @@ test('proxy fallback HTML is reported as an error instead of a successful empty 
   await assert.rejects(c.api.bookings(), /dữ liệu không hợp lệ/);
 });
 
+test('court feedback sends only ticket, rating and comment and supports filtered pages', async () => {
+  const calls = [];
+  const { api } = client(async (url, options) => {
+    calls.push({ url, options });
+    return ok(null);
+  });
+  await api.reviewFacility('ticket', 5, '  Tuyệt  ');
+  await api.myReviews();
+  await api.facilityReviews('court', 1, 5);
+  await api.facilityReviews('court');
+  assert.equal(calls[0].url, '/api/v1/reviews/post-match');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].options.body), { bookingId: 'ticket', facilityReview: { starRating: 5, comment: 'Tuyệt' } });
+  assert.equal(calls[1].url, '/api/v1/facilities/reviews/mine');
+  assert.equal(calls[2].url, '/api/v1/facilities/court/reviews?page=1&stars=5');
+  assert.equal(calls[3].url, '/api/v1/facilities/court/reviews?page=0');
+});
+
 test('closed bookings never show successful checkout even with a previously paid deposit', () => {
   for (const status of ['CANCELLED', 'EXPIRED', 'NO_SHOW']) {
     assert.equal(paymentState({ ...booking, status, depositPaid: 40000 }, 'DEPOSIT'), 'CLOSED');
   }
   assert.equal(paymentState(booking, 'DEPOSIT', Date.parse(booking.depositDeadline)), 'CLOSED');
-  assert.equal(paymentState({ ...booking, status: 'REQUESTED' }, 'DEPOSIT'), 'WAITING');
+  const request = { ...booking, status: 'REQUESTED', depositDeadline: null, createdAt: '2026-12-08T16:30:00' };
+  const deadline = Date.parse('2026-12-08T17:00:00+07:00');
+  assert.equal(paymentState(request, 'DEPOSIT', deadline - 1), 'WAITING');
+  assert.equal(paymentState(request, 'DEPOSIT', deadline), 'CLOSED');
 });
 
 test('balance checkout waits for check-in and full verified payment', () => {

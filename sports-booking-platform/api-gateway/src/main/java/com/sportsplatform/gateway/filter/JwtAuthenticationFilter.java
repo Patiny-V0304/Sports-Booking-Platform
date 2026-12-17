@@ -66,7 +66,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register",
                 "/api/v1/payments/momo/ipn").contains(path);
         return HttpMethod.GET.equals(method) && (path.equals("/api/v1/payments/config") || path.equals("/api/v1/facilities/nearby")
-                || path.matches("/api/v1/facilities/[0-9a-fA-F-]{36}(/slots)?")
+                || path.matches("/api/v1/facilities/[0-9a-fA-F-]{36}(/slots|/reviews)?")
                 || path.equals("/api/v1/lobbies"));
     }
 

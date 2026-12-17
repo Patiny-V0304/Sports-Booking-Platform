@@ -60,6 +60,66 @@
       "geo": "https://mapcarta.com/vi/W621721318",
       "sports": ["TABLE_TENNIS"], "count": 8, "image": "/images/ping-pong-2.jpg",
       "weekday": [60000, 85000, 70000], "weekend": [70000, 100000, 80000]
+    },
+    {
+      "id": "demo-7", "liveId": "20000000-0000-4000-8000-000000000007", "slug": "hung-cuong", "owner": "owner07",
+      "name": "Sân cầu lông Hùng Cường", "address": "Đường Nguyễn Văn Siêu, Dĩ An, Bình Dương",
+      "latitude": 10.911914, "longitude": 106.76837, "isOutdoor": false,
+      "note": "Ghim trên đường Nguyễn Văn Siêu",
+      "source": "https://vn.near-place.com/san-cau-long-hung-cuong-nguyen-van-sieu-di-an/da",
+      "geo": "https://vn.near-place.com/san-cau-long-hung-cuong-nguyen-van-sieu-di-an/da",
+      "sports": ["BADMINTON"], "count": 8, "image": "/images/badminton-1.jpg",
+      "weekday": [80000, 130000, 100000], "weekend": [100000, 150000, 120000]
+    },
+    {
+      "id": "demo-8", "liveId": "20000000-0000-4000-8000-000000000008", "slug": "thien-phu", "owner": "owner08",
+      "name": "CLB cầu lông Thiên Phú", "address": "Dĩ An, Bình Dương",
+      "latitude": 10.905304, "longitude": 106.756325, "isOutdoor": false,
+      "note": "Vị trí tham khảo tại Dĩ An, chưa có số nhà và tên đường",
+      "source": "https://vn.near-place.com/cau-lac-bo-cau-long-thien-phu-di-an/pl",
+      "geo": "https://vn.near-place.com/cau-lac-bo-cau-long-thien-phu-di-an/pl",
+      "sports": ["BADMINTON"], "count": 6, "image": "/images/badminton-2.jpg",
+      "weekday": [70000, 120000, 90000], "weekend": [90000, 140000, 110000]
+    },
+    {
+      "id": "demo-9", "liveId": "20000000-0000-4000-8000-000000000009", "slug": "pickleball-di-an", "owner": "owner09",
+      "name": "Pickleball Dĩ An Club", "address": "39 Đường số 16, Dĩ An, Bình Dương",
+      "latitude": 10.887997, "longitude": 106.764375, "isOutdoor": true,
+      "note": "Khu trung tâm hành chính Dĩ An",
+      "source": "https://courts.thepicklebase.com/vn/vietnam/di-an/pickleball-di-an-club",
+      "geo": "https://courts.thepicklebase.com/vn/vietnam/di-an/pickleball-di-an-club",
+      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball-1.jpg",
+      "weekday": [120000, 180000, 150000], "weekend": [140000, 200000, 170000]
+    },
+    {
+      "id": "demo-10", "liveId": "20000000-0000-4000-8000-000000000010", "slug": "pickleball-binh-an", "owner": "owner10",
+      "name": "Pickleball Bình An", "address": "25 Đường Lồ Ồ, Đông Hoà, Dĩ An, Bình Dương",
+      "latitude": 10.899127, "longitude": 106.795948, "isOutdoor": true,
+      "note": "Đường Lồ Ồ, phường Đông Hoà",
+      "source": "https://courts.thepicklebase.com/vn/vietnam/phuong-dong-hoa/pickleball-binh-an",
+      "geo": "https://courts.thepicklebase.com/vn/vietnam/phuong-dong-hoa/pickleball-binh-an",
+      "sports": ["PICKLEBALL"], "count": 4, "image": "/images/pickleball-2.jpg",
+      "weekday": [80000, 150000, 120000], "weekend": [100000, 170000, 140000]
+    },
+    {
+      "id": "demo-11", "liveId": "20000000-0000-4000-8000-000000000011", "slug": "b-pickleball", "owner": "owner11",
+      "name": "Sân B.Pickleball", "address": "22A Đường Thống Nhất, Đông Hòa, Dĩ An, Bình Dương",
+      "latitude": 10.891393, "longitude": 106.792576, "isOutdoor": true,
+      "note": "Khu Bcons Uni Valley",
+      "source": "https://courts.thepicklebase.com/vn/vietnam/dong-hoa/san-b-pickleball",
+      "geo": "https://courts.thepicklebase.com/vn/vietnam/dong-hoa/san-b-pickleball",
+      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball-1.jpg",
+      "weekday": [70000, 140000, 110000], "weekend": [90000, 160000, 130000]
+    },
+    {
+      "id": "demo-12", "liveId": "20000000-0000-4000-8000-000000000012", "slug": "an-binh-pickleball", "owner": "owner12",
+      "name": "An Bình Pickleball", "address": "12/15 Kha Vạn Cân, Bình Đường 2, Dĩ An, Bình Dương",
+      "latitude": 10.869252, "longitude": 106.76165, "isOutdoor": true,
+      "note": "Khu phố Bình Đường 2",
+      "source": "https://courts.thepicklebase.com/vn/vietnam/tp-hcm/an-binh-pickleball",
+      "geo": "https://courts.thepicklebase.com/vn/vietnam/tp-hcm/an-binh-pickleball",
+      "sports": ["PICKLEBALL"], "count": 6, "image": "/images/pickleball-2.jpg",
+      "weekday": [60000, 130000, 100000], "weekend": [80000, 150000, 120000]
     }
   ]
 }

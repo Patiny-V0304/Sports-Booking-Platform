@@ -37,7 +37,7 @@ npm run preview
 
 ## Sân và vị trí
 
-Xem [sáu cụm sân, tài khoản quản lý, nguồn tọa độ và biểu phí mô phỏng](../docs/san-va-bang-gia.md). Mở sơ đồ để chọn vị trí, phóng to hoặc tải ảnh SVG. Thẻ Google Maps cho phép xem vị trí và chỉ đường tới khuôn viên. Mức phí và vé thử không áp dụng tại sân thật.
+Xem [12 cụm sân, tài khoản quản lý, nguồn tọa độ và biểu phí mô phỏng](../docs/san-va-bang-gia.md). Chọn khu vực **Dĩ An** để xem 6 cụm sân ở Bình Dương. Mở sơ đồ để chọn vị trí, phóng to hoặc tải ảnh SVG. Thẻ Google Maps cho phép xem vị trí và chỉ đường tới khuôn viên. Mức phí và vé thử không áp dụng tại sân thật.
 
 ## Kết nối backend thật
 

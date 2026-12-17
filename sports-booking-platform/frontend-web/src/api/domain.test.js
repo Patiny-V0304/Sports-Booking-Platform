@@ -39,8 +39,7 @@ test('unpaid bookings do not promise a deposit refund', () => {
 });
 test('sport, price and indoor filters combine correctly', () => {
   const result = filterFacilities(demoFacilities, { sport: 'BADMINTON', maxPrice: 110000, indoor: true });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].id, 'demo-4');
+  assert.deepEqual(result.map(f => f.id), ['demo-4', 'demo-7', 'demo-8']);
 });
 test('time filtering requires a genuinely available matching slot', () => {
   const facilities = [{ ...demoFacilities[0], slots: [{ startTime: '17:00', status: 'BOOKED' }, { startTime: '16:00', status: 'AVAILABLE' }] }];
@@ -77,6 +76,29 @@ test('multi-sport facilities show the price of the selected sport', () => {
   ] };
   assert.equal(filterFacilities([f], { sport: 'BADMINTON' })[0].price, 140000);
 });
+test('only completed tickets get one review and public feedback omits ticket and player identifiers', async () => {
+  const { f, booking } = await create();
+  await assert.rejects(demo.reviewFacility(booking.id, 5));
+  await assert.rejects(demo.completeBooking(booking.id));
+  const data = JSON.parse(memory.get('sannha-demo-v2'));
+  Object.assign(data.bookings[0], { status: 'CHECKED_IN', playDate: addDays(today(), -1),
+    depositPaid: booking.depositAmount, balancePaid: booking.remainingAmount });
+  memory.set('sannha-demo-v2', JSON.stringify(data));
+  await demo.completeBooking(booking.id);
+  await assert.rejects(demo.reviewFacility(booking.id, 6));
+  await assert.rejects(demo.reviewFacility(booking.id, 4, 'x'.repeat(501)));
+  await demo.reviewFacility(booking.id, 4, '  Sân tốt  ');
+  await assert.rejects(demo.reviewFacility(booking.id, 3));
+  const page = await demo.facilityReviews(f.id);
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.counts, [0, 0, 0, 1, 0]);
+  assert.equal((await demo.facility(f.id)).ratingAvg, 4);
+  assert.equal((await demo.myReviews())[0].bookingId, booking.id);
+  assert.equal(page.items[0].comment, 'Sân tốt');
+  assert.deepEqual(Object.keys(page.items[0]).sort(), ['comment', 'createdAt', 'id', 'starRating']);
+  assert.equal((await demo.facilityReviews(f.id, 0, 5)).items.length, 0);
+});
+
 test('demo holds a slot and refuses a second booking of the same slot', async () => {
   const { f, day, slot } = await create();
   assert.equal(demoSlots(f.id, day).find(s => s.slotId === slot.slotId).status, 'LOCKED');
@@ -109,14 +131,27 @@ test('joining a demo lobby twice is rejected', async () => {
   assert.equal((await demo.myLobbies()).length, 1);
 });
 
- test('free requests do not hold a slot and only one can be confirmed', async () => {
+test('requests expire at the earlier of the confirmation deadline and play time in Vietnam', () => {
+  const b = { status: 'REQUESTED', createdAt: '2026-12-17T09:00:00', playDate: '2026-12-17', startTime: '10:00:00' };
+  const deadline = Date.parse('2026-12-17T09:30:00+07:00');
+  assert.equal(bookingStatus(b, deadline - 1), 'REQUESTED');
+  assert.equal(bookingStatus(b, deadline), 'EXPIRED');
+  assert.equal(bookingStatus({ ...b, startTime: '09:10:00' }, deadline - 1), 'EXPIRED');
+  assert.equal(bookingStatus({ ...b, requestDeadline: '2026-12-17T09:15:00' }, deadline - 1), 'EXPIRED');
+});
+
+test('free requests do not hold a slot and only one can be confirmed', async () => {
   const f = demoFacilities[0], day = addDays(today(), 1), slot = demoSlots(f.id, day).find(s => s.status === 'AVAILABLE');
   const a = await demo.createBooking({ slotId: slot.slotId }, demoUser, f, day);
-  const b = await demo.createBooking({ slotId: slot.slotId }, demoUser, f, day);
+  await assert.rejects(demo.createBooking({ slotId: slot.slotId }, demoUser, f, day));
+  const b = await demo.createBooking({ slotId: slot.slotId }, { ...demoUser, userId: 'second-player' }, f, day);
   assert.equal(a.booking.status, 'REQUESTED');
   assert.equal(a.booking.depositAmount, 40000);
   assert.equal(demoSlots(f.id, day).find(s => s.slotId === slot.slotId).status, 'AVAILABLE');
   await assert.rejects(demo.pay(a.booking.id));
   await demo.confirmBooking(a.booking.id);
+  assert.equal((await demo.booking(a.booking.id)).status, 'PENDING');
+  assert.equal((await demo.booking(b.booking.id)).status, 'EXPIRED');
+  assert.equal((await demo.booking(b.booking.id)).cancelReason, 'SLOT_TAKEN');
   await assert.rejects(demo.confirmBooking(b.booking.id));
 });

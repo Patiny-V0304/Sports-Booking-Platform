@@ -20,6 +20,7 @@ import {
 import { useApp } from '../context';
 import { VenueMap } from '../components/VenueDetails';
 import { findVenue } from '../api/venues';
+import { venueUrl } from '../api/venue-url';
 import { api } from '../api/client';
 import { today, dateLabel, timeLabel, money, SPORTS, LEVELS, filterFacilities, isDateString, DISTRICTS as districts } from '../api/domain';
 import { CourtCard, SportIcon, Modal, useLoad, Loading, ErrorState, EmptyState } from '../components/ui';
@@ -47,7 +48,7 @@ function CourtSearch() {
       <div className="home-cover">
         <img src="/images/pickleball-cover.jpg" alt="" fetchPriority="high" />
         <div className="cover-copy">
-          <span className="cover-city"><MapPin size={16} /> TP. Hồ Chí Minh</span>
+          <span className="cover-city"><MapPin size={16} /> TP.HCM · Dĩ An, Bình Dương</span>
           <h1>Đặt sân nhanh.<br /><em>Chơi hết mình.</em></h1>
           <p>Tìm sân trống và ghép đội theo lịch của bạn.</p>
         </div>
@@ -171,7 +172,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
             <p aria-live="polite">
               {loading ? 'Đang tải lịch sân…' : !error && (
                 savedOnly ? `${favorites.length} cụm sân đã lưu trên thiết bị này`
-                  : `${results.length} / ${base.length} cụm sân tại TP. Hồ Chí Minh · ${dateLabel(filters.date, { year: 'numeric' })}`
+                  : `${results.length} / ${base.length} cụm sân · ${filters.area || 'TP.HCM và Dĩ An'} · ${dateLabel(filters.date, { year: 'numeric' })}`
               )}
             </p>
           </div>
@@ -382,7 +383,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                     </select>
                   </label>
                   <VenueMap facility={mapped} venue={findVenue(mapped.id)} />
-                  <Link className="button secondary compact" to={`/san/${mapped.id}?ngay=${filters.date}`}>Xem sơ đồ &amp; giờ trống</Link>
+                  <Link className="button secondary compact" to={venueUrl(mapped.id, { date: filters.date })}>Xem sơ đồ &amp; giờ trống</Link>
                 </section>
               )}
 

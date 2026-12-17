@@ -1,0 +1,59 @@
+.venue-score, .review-stars, .review-pages, .score-picker, .venue-review small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.review-stars { gap: 2px; color: #d4dfda; }
+.review-stars .lit, .score-picker label.lit { color: var(--amber); }
+.venue-reviews, .ticket-review, .review-form { overflow-wrap: anywhere; }
+.reviews-empty { text-align: center; }
+.reviews-empty p { color: var(--muted); margin: 8px auto 18px; max-width: 42ch; }
+.reviews-summary {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 24px;
+  align-items: center;
+  border-radius: var(--radius-md);
+  background: var(--primary-50);
+  padding: 20px;
+}
+.reviews-mean { display: grid; justify-items: center; gap: 8px; color: var(--muted); }
+.reviews-mean strong { font-size: 2.6rem; line-height: 1.1; color: var(--club-dark); letter-spacing: -.06em; }
+.reviews-bars button {
+  display: grid;
+  grid-template-columns: 1ch auto 1fr minmax(3ch,auto);
+  align-items: center;
+  width: 100%;
+  gap: 7px;
+  padding: 5px 9px;
+  font-size: .85rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: right;
+}
+.reviews-bars button[aria-pressed=true], .reviews-bars button:enabled:hover { background: var(--white); color: var(--primary); }
+.reviews-bars span, .reviews-bars i { display: block; height: 7px; border-radius: 9px; background: #d3e6dc; }
+.reviews-bars i { background: var(--primary); }
+.reviews-heading, .venue-review > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.reviews-heading { justify-content: space-between; margin: 24px 0 12px; }
+.venue-review { padding: 18px 0; border-top: 1px solid var(--line); }
+.venue-review p, .booking-row-content .ticket-review p { display: block; white-space: pre-wrap; color: var(--ink-soft); margin: 8px 0 0; }
+.venue-review time { font-size: .8rem; color: var(--muted); margin-left: auto; }
+.venue-review small { color: var(--primary); font-size: .8rem; }
+.review-pages { justify-content: center; width: 100%; gap: 16px; }
+.review-form fieldset { margin: 0; border: 0; padding: 14px 0; text-align: center; min-width: 0; }
+.review-form legend { font-weight: 600; }
+.review-form fieldset strong { display: block; color: var(--club-mid); font-size: .88rem; }
+.score-picker { gap: 0; }
+.score-picker label { position: relative; color: #d4dfda; padding: 5px; cursor: pointer; border-radius: 8px; }
+.score-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.score-picker label:focus-within { outline: 2px solid var(--primary); }
+.review-form textarea { resize: vertical; min-height: 88px; }
+.ticket-review { margin: 8px 0; }
+@media (max-width: 560px) {
+  .reviews-summary { grid-template-columns: 1fr; gap: 12px; padding: 14px; }
+  .reviews-bars button { min-height: 36px; }
+  .venue-review time { margin-left: 0; }
+}
