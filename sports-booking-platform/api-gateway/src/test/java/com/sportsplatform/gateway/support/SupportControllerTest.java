@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.support.api-key=")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "app.support.api-key=", "app.support.gemini-key=", "app.support.gemini-key-file="})
 class SupportControllerTest {
     @Autowired WebTestClient gateway;
     private static final String PATH = "/api/v1/support/chat";
@@ -41,7 +42,28 @@ class SupportControllerTest {
         assertThat(controller.allow("visitor", 2)).isTrue();
     }
 
-    @Test void onlyValidatedIntentIsReturnedAndPrivateMessagesStayLocal() {
+    @Test void geminiUsesOnlyItsOwnHeaderAndRejectsPartialResponses(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var keyFile = java.nio.file.Files.writeString(dir.resolve("gemini.key"), "test-credential\n");
+        var calls = new AtomicInteger();
+        var builder = WebClient.builder().exchangeFunction(request -> {
+            assertThat(request.url().toString()).isEqualTo("https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent");
+            assertThat(request.headers().getFirst("x-goog-api-key")).isEqualTo("test-credential");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isNull();
+            var response = """
+                    {"candidates":[{"finishReason":"%s","content":{"parts":[{"text":"{\\"topic\\":\\"CANCEL\\"}"}]}}]}
+                    """.formatted(calls.incrementAndGet() == 1 ? "STOP" : "MAX_TOKENS");
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .body(response).build());
+        });
+        var ai = new SupportAi(builder, new ObjectMapper(), "other-key", "other-model", "", keyFile.toString(), "test-model");
+        var question = new SupportController.Question("Hủy sân có được hoàn cọc?", null);
+        assertThat(ai.interpret(question).block().topic()).isEqualTo(SupportAi.Topic.CANCEL);
+        assertThat(ai.interpret(question).block()).isNull();
+        assertThat(ai.interpret(new SupportController.Question("AQ." + "x".repeat(45), null)).block()).isNull();
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
+    @Test void onlyValidatedIntentIsReturnedAndPrivateMessagesStayLocal() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         var builder = WebClient.builder().exchangeFunction(request -> {
             assertThat(request.url().toString()).isEqualTo("https://api.openai.com/v1/responses");
@@ -60,7 +82,7 @@ class SupportControllerTest {
             return Mono.just(ClientResponse.create(calls.get() > 2 ? HttpStatus.BAD_GATEWAY : HttpStatus.OK)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE).body(text).build());
         });
-        var ai = new SupportAi(builder, new ObjectMapper(), "test-key", "test-model");
+        var ai = new SupportAi(builder, new ObjectMapper(), "test-key", "test-model", "", "", "");
         var question = new SupportController.Question("Cầu lông từ 18h30 dưới 150k", null);
         var intent = ai.interpret(question).block(Duration.ofSeconds(3));
         assertThat(intent).isEqualTo(new SupportAi.Intent(SupportAi.Topic.SEARCH, SupportAi.Sport.BADMINTON,
