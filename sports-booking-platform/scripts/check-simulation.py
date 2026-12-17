@@ -271,6 +271,106 @@ def check_contention(owner, player, facility_id, day, slot_id):
           request(f"/bookings/{pending}", player)["cancelReason"] == "PAYMENT_TIMEOUT" and slot_status() == "AVAILABLE")
 
 
+def seed_reviews(venues):
+    """Give sample players one past, complimentary session each. Publish through the normal review API."""
+    samples = {
+        "hung-cuong": [
+            (7, 5, "Mặt thảm bám chân, đổi hướng khi đánh đôi khá thoải mái. Nhóm mình thích sân A1."),
+            (19, 4, "Đèn sáng đều, đứng cuối sân vẫn thấy cầu rõ. Giá mà có thêm ghế chờ bên ngoài."),
+            (31, 5, "Nhóm mình đến sớm vài phút, được chỉ đúng sân ngay. Vào chơi đúng giờ hẹn."),
+        ],
+        "pickleball-di-an": [
+            (9, 4, "Vạch sân rõ, bóng nảy đều. Chơi ngoài trời thì mình thích ca chiều mát hơn."),
+            (21, 5, "Khoảng trống sau đường biên đủ rộng để lùi đỡ bóng. Đánh đôi rất ổn."),
+            (33, 3, "Sân dễ tìm. Hôm mình chơi có gió nên hơi khó tập giao bóng, lần sau sẽ thử ca sáng."),
+        ],
+        "ky-hoa": [
+            (1, 5, "Đi cùng bạn mới tập, hai đứa có đủ chỗ để khởi động và tập phông cầu."),
+            (13, 4, "Sân sạch, lưới căng vừa phải. Lần đầu đến mình mất vài phút tìm lối vào."),
+        ],
+        "hoa-lu": [
+            (3, 5, "Bàn phẳng, bóng nảy đều cả hai bên. Tập giao bóng và đỡ xoáy rất thích."),
+            (15, 5, "Ánh sáng không bị chói lúc đánh trái tay. Khoảng cách giữa các bàn khá thoải mái."),
+        ],
+    }
+    check("review fixtures only run in simulation", request("/payments/config").get("simulation") is True)
+    players = dict(row.split("|") for row in sql("identity_db", """
+        SELECT email, id FROM users WHERE role='PLAYER' AND status='ACTIVE' AND email LIKE 'player%@sannha.test';
+    """).splitlines())
+    catalog = {v["slug"]: v["liveId"] for v in venues}
+    planned, submissions = [], []
+    for slug, entries in samples.items():
+        fid = uuid.UUID(catalog[slug])
+        for index, (number, stars, text) in enumerate(entries, start=1):
+            email = f"player{number:02}@sannha.test"
+            booking = uuid.uuid5(fid, "sample-review:" + email)
+            planned.append(dict(booking=str(booking), player=players[email], court=str(uuid.uuid5(fid, f"A{index}")),
+                                slot=str(uuid.uuid5(booking, "slot")), reservation=str(uuid.uuid5(booking, "reservation")),
+                                days_ago=35 + number, hour=16 + index))
+            submissions.append((email, str(booking), stars, "[Mẫu] " + text))
+    # Stable IDs let a rerun recover after either database write or a partial API submission.
+    fixtures = json.dumps(planned).replace("'", "''")
+    slots = sql("facility_db", rf"""
+        \set QUIET on
+        BEGIN;
+        SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh';
+        CREATE TEMP TABLE fixtures ON COMMIT DROP AS
+            SELECT * FROM jsonb_to_recordset('{fixtures}') AS t(booking uuid, player uuid, court uuid,
+                slot uuid, reservation uuid, days_ago int, hour int);
+        INSERT INTO court_slots(id, court_id, play_date, start_time, end_time, price, status, current_booking_id, reservation_id)
+        SELECT t.slot, t.court, current_date-t.days_ago, make_time(t.hour,0,0), make_time(t.hour+1,0,0),
+               0, 'BOOKED', t.booking, t.reservation
+        FROM fixtures t JOIN courts c ON c.id=t.court JOIN facilities f ON f.id=c.facility_id
+        WHERE f.business_license_url='https://example.com/simulation-venues.pdf'
+          AND NOT EXISTS (SELECT FROM court_slots s WHERE s.court_id=t.court AND s.play_date=current_date-t.days_ago
+              AND s.start_time < make_time(t.hour+1,0,0) AND s.end_time > make_time(t.hour,0,0))
+        ON CONFLICT (id) DO NOTHING;
+        SELECT json_agg(r) FROM (
+            SELECT t.*, s.play_date, s.start_time, s.end_time, c.court_name, c.sport_type, f.id AS fid, f.name, f.manager_id
+            FROM fixtures t JOIN court_slots s ON s.id=t.slot AND s.current_booking_id=t.booking
+                AND s.court_id=t.court AND s.reservation_id=t.reservation AND s.play_date < current_date
+            JOIN courts c ON c.id=t.court JOIN facilities f ON f.id=c.facility_id
+        ) r;
+        COMMIT;
+    """)
+    rows = json.loads(slots or "[]")
+    check("past sample slots match the planned tickets", len(rows) == len(planned))
+    tickets = json.dumps(rows).replace("'", "''")
+    sql("booking_db", f"""
+        INSERT INTO bookings(id, booking_code, booker_id, facility_id, owner_id, facility_name, court_id, court_name,
+            slot_id, reservation_id, sport_type, play_date, start_time, end_time, status, created_at, confirmed_at,
+            checked_in_at, completed_at, note, qr_checkin_token, has_matchmaking, reschedule_count, voucher_reserved,
+            court_price, facility_discount, platform_discount, deposit_amount, remaining_amount, platform_fee,
+            net_owner_deposit_rev, deposit_paid, balance_paid, refund_amount, revenue_settled)
+        SELECT booking, 'SAMPLE-' || replace(booking::text,'-',''), player, fid, manager_id, name, court, court_name,
+            slot, reservation, sport_type, play_date, start_time, end_time, 'COMPLETED',
+            play_date + start_time - interval '2 hours', play_date + start_time - interval '110 minutes',
+            play_date + start_time, play_date + end_time, 'Sân Nhà · Vé trải nghiệm miễn phí mẫu',
+            'SAMPLE-' || booking::text, false, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, true
+        FROM jsonb_to_recordset('{tickets}') AS t(booking uuid, player uuid, fid uuid, manager_id uuid, name text,
+            court uuid, court_name text, slot uuid, reservation uuid, sport_type text, play_date date,
+            start_time time, end_time time)
+        ON CONFLICT (id) DO NOTHING;
+    """)
+    created = 0
+    for email, booking, stars, comment in submissions:
+        token = login(email)
+        existing = next((r for r in request("/facilities/reviews/mine", token) if r["bookingId"] == booking), None)
+        if existing is None:
+            request("/reviews/post-match", token, "POST", {
+                "bookingId": booking, "facilityReview": {"starRating": stars, "comment": comment},
+            }, expected=201)
+            created += 1
+        elif existing["starRating"] != stars or existing["comment"] != comment:
+            raise RuntimeError(f"Existing review differs for sample ticket {booking}, leaving it unchanged")
+    print(f"Created {created} sample reviews")
+    for slug, entries in samples.items():
+        path = "/facilities/" + catalog[slug]
+        summary = request(path + "/reviews")
+        check(f"{slug}: {summary['total']} reviews, score {summary['ratingAvg']}",
+              summary["total"] >= len(entries) and request(path)["ratingAvg"] == summary["ratingAvg"])
+
+
 def check_reviews(booking, player, member):
     facility = f"/facilities/{booking['facilityId']}"
     path = facility + "/reviews"
@@ -298,6 +398,7 @@ def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--seed-only", action="store_true")
+    mode.add_argument("--seed-reviews", action="store_true", help="Add sample reviews on four venues, once per ticket")
     mode.add_argument("--check-contention", action="store_true", help="Check simultaneous confirmations and timeout recovery")
     mode.add_argument("--check-reviews", action="store_true", help="Complete one simulated booking and test court reviews")
     mode.add_argument("--seed-activity", action="store_true", help="Seed players, bookings and lobbies without running payment tests")
@@ -331,6 +432,9 @@ def main():
     check("API is signed by the isolated simulation environment", hmac.compare_digest(signature, expected_signature))
     if not (args.check_contention or args.check_reviews):
         venues = seed_venues()
+    if args.seed_reviews:
+        seed_reviews(venues)
+        return
     if args.seed_activity:
         seed_activity(venues, admin)
         return
