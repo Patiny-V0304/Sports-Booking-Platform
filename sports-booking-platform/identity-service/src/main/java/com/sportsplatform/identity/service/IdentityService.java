@@ -99,7 +99,7 @@ public class IdentityService {
 
     @Transactional
     public User updateVietQr(UUID userId, UpdateVietQrRequest req) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findLockedById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng"));
         user.setBankName(req.bankName());
         user.setBankAccountNo(req.bankAccountNo());

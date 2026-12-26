@@ -16,4 +16,8 @@ public interface CourtSlotRepository extends JpaRepository<CourtSlot, UUID> {
     List<CourtSlot> findByCourtIdAndPlayDateBetween(UUID courtId, LocalDate from, LocalDate to);
 
     long countByCourt_Facility_IdAndPlayDateBetweenAndStatusNot(UUID facilityId, LocalDate from, LocalDate to, String status);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    List<CourtSlot> findLockedByCourtIdAndPlayDateBetweenOrderByPlayDateAscStartTimeAsc(
+            UUID courtId, LocalDate from, LocalDate to);
 }

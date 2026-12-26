@@ -10,6 +10,10 @@ export function alertsFor(bookings, lobbies, userId) {
   }
   for (const l of lobbies) {
     const add = (kind,title) => alerts.push({id:'l-'+l.id+'-'+kind, title, item:l, link:'/dong-doi?tab=mine'});
+    if (l.scheduleChanged && ['OPEN','FULL'].includes(l.status) && userId !== l.hostId &&
+        ['PENDING_APPROVAL','APPROVED'].includes(l.myJoinStatus)) {
+      add('move-'+l.playDate+'-'+l.startTime, 'Chủ kèo đã đổi lịch chơi');
+    }
     if (['CANCELLED','CLOSED'].includes(l.status)) add('end','Kèo đã hủy hoặc giải tán');
     else if (l.myJoinStatus === 'APPROVED' && l.status === 'COMPLETED') add('review','Trận đã kết thúc, bạn có thể đánh giá đồng đội');
     else if (userId === l.hostId && l.pendingApplicants > 0) add('pending-'+l.pendingApplicants,l.pendingApplicants+' yêu cầu tham gia chờ duyệt');

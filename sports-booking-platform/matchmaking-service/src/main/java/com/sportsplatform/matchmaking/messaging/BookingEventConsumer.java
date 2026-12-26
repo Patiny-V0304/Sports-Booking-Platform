@@ -33,6 +33,11 @@ public class BookingEventConsumer {
                 case COMPLETED -> lobby.setStatus("COMPLETED");
                 default -> { }
             }
+            if ("BOOKING_RESCHEDULED".equals(event.eventType())
+                    || !booking.playDate().equals(lobby.getPlayDate()) || !booking.startTime().equals(lobby.getStartTime())
+                    || !booking.endTime().equals(lobby.getEndTime())) {
+                lobby.setScheduleChanged(true);
+            }
             lobby.setPlayDate(booking.playDate()); lobby.setStartTime(booking.startTime());
             lobby.setEndTime(booking.endTime()); lobby.setFacilityId(booking.facilityId());
             lobbies.save(lobby);

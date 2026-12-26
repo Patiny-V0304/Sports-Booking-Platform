@@ -7,9 +7,17 @@ export function summarize(rows, from, to, group, platform = false) {
     count++;
     if (row.status === 'COMPLETED') completed++;
     if (row.slotId && ['BOOKED','CHECKED_IN','COMPLETED','NO_SHOW'].includes(row.status)) used.add(row.slotId);
-    const key = group === 'month' ? row.playDate.slice(0,7)
+    const label = group === 'month' ? row.playDate.slice(0,7)
       : group === 'day' ? row.playDate : row[group] || 'Chưa phân loại';
+    const key = group === 'facilityName' ? row.facilityId || label :
+      group === 'courtName' ? row.courtId || label : label;
     const item = groups.get(key) || { key, bookings:0, value:0 };
+    if (group === 'facilityName' || group === 'courtName') {
+      if (!item.latest || row.playDate > item.latest) {
+        item.latest = row.playDate;
+        item.label = platform && group === 'courtName' ? row.facilityName+' · '+label : label;
+      }
+    }
     item.bookings++;
     if (row.revenueSettled) {
       const net = Number(row.netOwnerDepositRev || 0);

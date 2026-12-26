@@ -35,7 +35,7 @@ public class AnonymousPlayerReview {
     private UUID targetUserId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "voted_skill_level", length = 20, nullable = false)
+    @Column(name = "voted_skill_level", length = 20)
     private SkillLevelEnum votedSkillLevel;
 
     @Builder.Default

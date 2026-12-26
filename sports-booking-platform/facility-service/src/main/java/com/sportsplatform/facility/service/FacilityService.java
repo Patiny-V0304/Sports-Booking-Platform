@@ -382,4 +382,31 @@ public class FacilityService {
         if (to.isBefore(from) || to.isAfter(from.plusDays(365))) throw new IllegalArgumentException("Chọn tối đa 366 ngày");
         return courtSlotRepository.countByCourt_Facility_IdAndPlayDateBetweenAndStatusNot(facility, from, to, "MAINTENANCE");
     }
+
+    @Transactional
+    public int maintenance(UUID actor, UUID facility, UUID court, java.time.LocalDate from,
+                           java.time.LocalDate to, boolean close) {
+        managedCourt(actor, facility, court);
+        var now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        if (from.isBefore(now.toLocalDate()) || to.isBefore(from) || to.isAfter(from.plusDays(365))) {
+            throw new IllegalArgumentException("Chọn từ hôm nay, tối đa 366 ngày");
+        }
+        var slots = courtSlotRepository.findLockedByCourtIdAndPlayDateBetweenOrderByPlayDateAscStartTimeAsc(court, from, to);
+        int updated = 0;
+        for (var slot : slots) {
+            if (!LocalDateTime.of(slot.getPlayDate(), slot.getStartTime()).isAfter(now)) continue;
+            if (!close && !"MAINTENANCE".equals(slot.getStatus())) continue;
+            if (!java.util.Set.of("AVAILABLE", "MAINTENANCE").contains(slot.getStatus())
+                    || slot.getReservationId() != null || slot.getCurrentBookingId() != null) {
+                throw new IllegalStateException("Không thể cập nhật cả đợt. Ca " + slot.getPlayDate() +
+                        " lúc " + slot.getStartTime() + " đang giữ chỗ hoặc đã đặt.");
+            }
+            String status = close ? "MAINTENANCE" : "AVAILABLE";
+            if (!status.equals(slot.getStatus())) {
+                slot.setStatus(status);
+                updated++;
+            }
+        }
+        return updated;
+    }
 }

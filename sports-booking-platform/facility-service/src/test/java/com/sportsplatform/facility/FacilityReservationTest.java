@@ -184,4 +184,24 @@ class FacilityReservationTest {
         service.extendCalendar(f.getManagerId(), f.getId(), slot.getCourt().getId(), List.of(a));
         assertThat(slots.count()).isEqualTo(2);
     }
+
+    @Test void maintenanceRangeProtectsReservationsAndPreservesRates() {
+        var court = slot.getCourt();
+        var f = court.getFacility();
+        var day = slot.getPlayDate();
+        var next = slots.save(CourtSlot.builder().court(court).playDate(day.plusDays(1))
+                .startTime(slot.getStartTime()).endTime(slot.getEndTime()).price(new BigDecimal("90000")).build());
+        assertThatThrownBy(() -> service.maintenance(UUID.randomUUID(), f.getId(), court.getId(), day, day, true))
+                .isInstanceOf(com.sportsplatform.common.security.AccessDeniedException.class);
+        assertThat(service.maintenance(f.getManagerId(), f.getId(), court.getId(), day, day.plusDays(1), true)).isEqualTo(2);
+        assertThat(service.capacity(f.getManagerId(), f.getId(), day, day.plusDays(1))).isZero();
+        assertThatThrownBy(() -> service.getSlotForRequest(next.getId())).isInstanceOf(IllegalStateException.class);
+        assertThat(service.maintenance(f.getManagerId(), f.getId(), court.getId(), day, day.plusDays(1), false)).isEqualTo(2);
+        assertThat(service.getSlotForRequest(next.getId()).price()).isEqualByComparingTo("90000");
+        service.lockSlotForBooking(next.getId(), UUID.randomUUID(), reservation);
+        assertThatThrownBy(() -> service.maintenance(f.getManagerId(), f.getId(), court.getId(), day, day.plusDays(1), true))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(slots.findById(slot.getId()).orElseThrow().getStatus()).isEqualTo("AVAILABLE");
+        assertThat(slots.findById(next.getId()).orElseThrow().getStatus()).isEqualTo("LOCKED");
+    }
 }

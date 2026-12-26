@@ -181,4 +181,15 @@ public class FacilityController {
             @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
         return ApiResponse.success("Số ca kinh doanh", facilityService.capacity(actor, facility, from, to));
     }
+
+    public record Maintenance(@jakarta.validation.constraints.NotNull LocalDate from,
+            @jakarta.validation.constraints.NotNull LocalDate to,
+            @jakarta.validation.constraints.NotNull Boolean maintenance) {}
+
+    @PutMapping("/facilities/{id}/courts/{court}/maintenance")
+    public ApiResponse<Integer> maintenance(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+            @PathVariable UUID court, @Valid @RequestBody Maintenance request) {
+        return ApiResponse.success("Đã cập nhật lịch bảo trì",
+                facilityService.maintenance(actor, id, court, request.from(), request.to(), request.maintenance()));
+    }
 }

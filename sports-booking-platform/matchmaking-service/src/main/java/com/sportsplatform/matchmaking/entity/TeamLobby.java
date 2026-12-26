@@ -77,4 +77,7 @@ public class TeamLobby {
     @Transient private String myJoinStatus;
     @Transient private String myPaymentStatus;
     @Transient private Long pendingApplicants;
+
+    @Column(name = "schedule_changed", nullable = false, columnDefinition = "boolean default false")
+    private boolean scheduleChanged;
 }

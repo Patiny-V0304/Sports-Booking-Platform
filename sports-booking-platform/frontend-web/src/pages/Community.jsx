@@ -32,8 +32,9 @@ export default function Community() {
   const resource = useLoad(async () => {
     const [open, mine] = await Promise.all([api.lobbies(), user ? api.myLobbies() : []]);
     return { open, mine };
-  }, [user?.userId, version]);
+  }, [user?.userId, version], {pollInterval: isDemo ? 0 : 20000});
 
+  const currentRoom = resource.data?.mine.find(l => l.id === managing?.id) || managing;
   const mineIds = new Set(resource.data?.mine.map(l => l.id) || []);
   const lobbies = (resource.data?.[tab] || []).filter(l => !sport || l.sportType === sport);
 
@@ -147,7 +148,7 @@ export default function Community() {
                       <span>
                         <UsersRound size={15} /> Đội hình: {l.currentRecruits}/{l.maxRecruits} tay vợt
                       </span>
-                      <strong>Còn {Math.max(0, l.maxRecruits - l.currentRecruits)} suất</strong>
+                      <strong>{l.status === 'OPEN' ? 'Còn '+Math.max(0, l.maxRecruits-l.currentRecruits)+' suất' : roomStates[l.status]}</strong>
                     </div>
 
                     <div className="roster-pips" aria-hidden="true">
@@ -207,7 +208,7 @@ export default function Community() {
         </div>
 
         {creating && <CreateLobby onClose={() => setCreating(false)} />}
-        {managing && <MembersModal lobby={managing} onClose={() => setManaging(null)} />}
+        {user && managing && <MembersModal lobby={currentRoom} onClose={() => setManaging(null)} />}
 
       </div>
     </div>
@@ -218,6 +219,7 @@ function CreateLobby({ onClose }) {
   const { notify, refresh } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [qrDraft, setQrDraft] = useState(null);
   const profile = useLoad(() => isDemo ? null : api.profile(), []);
   const resource = useLoad(() => api.bookings(), []);
   const eligible = (resource.data || []).filter(
@@ -294,8 +296,10 @@ function CreateLobby({ onClose }) {
           </label>
           <label>
             Link ảnh VietQR nhận tiền chia sân
-            <input defaultValue={profile.data?.vietqrImageUrl || ''} name="hostVietqrUrl" type="url" pattern="https://.*" required placeholder="https://..." />
-            <small>Chỉ dẫn link HTTPS tới mã VietQR nhận khoản chia sẻ; tuyệt đối không nhập số thẻ.</small>
+            <input value={qrDraft ?? profile.data?.vietqrImageUrl ?? ''} onChange={event => setQrDraft(event.target.value)} name="hostVietqrUrl" type="url" pattern="https://.*" required placeholder="https://..." />
+            <small>Chỉ người đã được duyệt và còn cần chuyển khoản mới xem được liên kết này.</small>
+            {profile.data?.vietqrImageUrl && qrDraft !== null && <button type="button" className="text-button"
+              onClick={() => setQrDraft(null)}>Dùng lại VietQR đã lưu</button>}
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button primary full-width" disabled={busy}>
@@ -315,6 +319,7 @@ const payments = { UNPAID:'Chưa góp', REPORTED_PAID:'Chờ xác nhận chuyể
 function MembersModal({ lobby, onClose }) {
   const { user, refresh, notify, version } = useApp();
   const [busy, setBusy] = useState(false);
+  const [absent, setAbsent] = useState({});
   const host = user.userId === lobby.hostId;
   const root = '/lobbies/' + lobby.id;
   const closed = ['CANCELLED','CLOSED'].includes(lobby.status);
@@ -324,7 +329,7 @@ function MembersModal({ lobby, onClose }) {
     const me = host ? null : await api.myMembership(lobby.id);
     const roster = !isDemo && (host || (me.joinStatus === 'APPROVED' && !closed)) ? await request(root + '/roster') : [me];
     return { me, roster };
-  }, [lobby.id, version], {pollInterval: 20000});
+  }, [lobby.id, lobby.status, lobby.myJoinStatus, version], {pollInterval: 20000});
 
   async function act(path, method = 'PUT', body, question) {
     if (busy || (question && !window.confirm(question))) return;
@@ -377,15 +382,16 @@ function MembersModal({ lobby, onClose }) {
                 const form = new FormData(event.currentTarget);
                 const isNoShow = form.has('absent');
                 act('/reviews/post-match', 'POST', { bookingId:lobby.bookingId, lobbyId:lobby.id,
-                  anonymousPlayerReviews:[{targetUserId:m.userId, votedSkillLevel:form.get('level'), isNoShow}] },
+                  anonymousPlayerReviews:[{targetUserId:m.userId, votedSkillLevel:isNoShow ? null : form.get('level'), isNoShow}] },
                   isNoShow ? 'Báo vắng sẽ ảnh hưởng đến điểm uy tín. Xác nhận người này đã vắng mặt?' : undefined);
               }}>
-                <label>Trình độ<select name="level" required defaultValue="">
+                {!absent[m.userId] && <label>Trình độ<select name="level" required defaultValue="">
                   <option value="" disabled>Chọn trình độ</option>
                   {Object.entries(LEVELS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-                </select></label>
-                <span><input id={'absent-'+m.userId} type="checkbox" name="absent"/> <label style={{display:'inline'}} htmlFor={'absent-'+m.userId}>Vắng mặt</label></span>
-                <button className="button compact primary" disabled={busy}>Đánh giá ẩn danh</button>
+                </select></label>}
+                <span><input id={'absent-'+m.userId} type="checkbox" name="absent" checked={!!absent[m.userId]}
+                  onChange={event => setAbsent({...absent,[m.userId]:event.target.checked})}/> <label style={{display:'inline'}} htmlFor={'absent-'+m.userId}>Vắng mặt</label></span>
+                <button className="button compact primary" disabled={busy}>{absent[m.userId] ? 'Báo vắng ẩn danh' : 'Đánh giá ẩn danh'}</button>
               </form>)}
           </div>;
         })}

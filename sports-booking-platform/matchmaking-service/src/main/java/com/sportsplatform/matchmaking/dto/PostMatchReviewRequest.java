@@ -21,7 +21,7 @@ public record PostMatchReviewRequest(
 
     public record PlayerReviewItem(
             @NotNull UUID targetUserId,
-            @NotNull SkillLevelEnum votedSkillLevel,
+            SkillLevelEnum votedSkillLevel,
             boolean isNoShow
     ) {}
 }

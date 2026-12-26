@@ -65,4 +65,28 @@ class IdentityContextTest {
         org.assertj.core.api.Assertions.assertThat(recovery.reset(u.getEmail(), "123456", "another-password")).isFalse();
         org.assertj.core.api.Assertions.assertThat(users.findById(u.getId()).orElseThrow().getResetCodeHash()).isNull();
     }
+
+    @Test void adminSearchAndVietQrDoNotLeakPrivateFieldsToTheRoster() throws Exception {
+        var user = users.save(User.builder().phone("0900000199").email("roster@example.org").fullName("Thanh Vy")
+                .role(RoleEnum.PLAYER).passwordHash("old").build());
+        var key = "local-development-internal-key-change-me";
+        http.perform(put("/api/v1/users/me/vietqr").header("X-Internal-Key", key).header("X-User-Id", user.getId())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"bankName":"Bank","bankAccountNo":"123456","vietqrImageUrl":"https://example.org/pay"}
+                        """)).andExpect(status().isOk());
+        http.perform(get("/api/v1/users/me").header("X-Internal-Key", key).header("X-User-Id", user.getId()))
+                .andExpect(jsonPath("$.data.vietqrImageUrl").value("https://example.org/pay"));
+        for (var q : java.util.List.of("THANH VY", "0900000199", "roster@example.org")) {
+            http.perform(get("/api/v1/admin/users").header("X-Internal-Key", key)
+                    .header("X-User-Role","ADMIN").param("q", q))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].bankAccountNo").doesNotExist())
+                .andExpect(jsonPath("$.data.items[0].passwordHash").doesNotExist());
+        }
+        http.perform(post("/api/v1/internal/users/cards").header("X-Internal-Key",key)
+                .param("sportType","BADMINTON").contentType(MediaType.APPLICATION_JSON)
+                .content("[\""+user.getId()+"\"]"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].fullName").value("Thanh Vy"))
+            .andExpect(jsonPath("$[0].vietqrImageUrl").doesNotExist()).andExpect(jsonPath("$[0].phone").doesNotExist());
+    }
 }

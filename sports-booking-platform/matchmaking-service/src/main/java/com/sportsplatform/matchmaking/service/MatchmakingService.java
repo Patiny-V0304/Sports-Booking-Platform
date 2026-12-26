@@ -280,6 +280,8 @@ public class MatchmakingService {
                 if (item.targetUserId().equals(reviewerId) || !targets.add(item.targetUserId())) {
                     throw new IllegalArgumentException("Không được tự đánh giá hoặc gửi trùng thành viên");
                 }
+                if (!item.isNoShow() && item.votedSkillLevel() == null)
+                    throw new IllegalArgumentException("Hãy chọn trình độ của người chơi");
                 requireApprovedMember(lobby.getId(), item.targetUserId());
                 if (reviewRepository.existsByLobbyIdAndReviewerHashAndTargetUserId(lobby.getId(), hash, item.targetUserId())) {
                     throw new IllegalStateException("Bạn đã đánh giá thành viên này rồi");
@@ -287,7 +289,7 @@ public class MatchmakingService {
             }
             for (PostMatchReviewRequest.PlayerReviewItem item : req.anonymousPlayerReviews()) {
                 reviewRepository.save(AnonymousPlayerReview.builder().lobby(lobby).reviewerHash(hash)
-                        .targetUserId(item.targetUserId()).votedSkillLevel(item.votedSkillLevel()).isNoShow(item.isNoShow()).build());
+                        .targetUserId(item.targetUserId()).votedSkillLevel(item.isNoShow() ? null : item.votedSkillLevel()).isNoShow(item.isNoShow()).build());
                 if (item.isNoShow()) identityClient.adjustReliability(item.targetUserId(), -15, "TEAM_NO_SHOW", booking.id());
             }
         }

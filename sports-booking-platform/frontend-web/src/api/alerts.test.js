@@ -12,3 +12,12 @@ test('host and applicant get distinct alerts and can see refunds on closed teams
   assert.equal(alertsFor([],[l],'guest')[0].id,'l-2-APPROVED');
   assert.deepEqual(alertsFor([],[{...l,status:'CLOSED',myPaymentStatus:'REFUND_SENT'}],'guest').map(a=>a.id),['l-2-end','l-2-refund']);
 });
+
+test('a changed schedule notifies team members without duplicating the host booking alert', () => {
+  const l = {id:1,hostId:'host',myJoinStatus:'APPROVED',scheduleChanged:true,status:'OPEN',playDate:'2030-02-01',startTime:'19:00'};
+  const moved = (row,user) => alertsFor([],[row],user).some(a => a.id.includes('-move-'));
+  assert.equal(moved(l,'guest'),true);
+  assert.equal(moved(l,'host'),false);
+  assert.equal(moved({...l,myJoinStatus:'LEFT'},'guest'),false);
+  assert.equal(moved({...l,status:'CANCELLED'},'guest'),false);
+});

@@ -6,7 +6,8 @@ import { useLoad, Modal, Loading, ErrorState } from './ui';
 import './Operations.css';
 
 export function CalendarPanel({ facilityId, onExtend }) {
-  const { notify } = useApp();
+  const { notify, refresh } = useApp();
+  const [period, setPeriod] = useState(false);
   const [chosen, setChosen] = useState('');
   const [day, setDay] = useState(today);
   const [edit, setEdit] = useState(null);
@@ -31,8 +32,27 @@ export function CalendarPanel({ facilityId, onExtend }) {
       await request(base + '/' + court.id + (rate ? '/slots/' + edit.slotId : ''), {
         method:'PUT', body: JSON.stringify(rate ? { price: Number(v.price), maintenance:v.maintenance === 'on' } : { name:v.name.trim() })
       });
-      setEdit(null); cal.reload(); courts.reload(); notify('Đã lưu thay đổi.');
+      setEdit(null); cal.reload(); courts.reload(); refresh(); notify('Đã lưu thay đổi.');
     } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  async function applyMaintenance(e) {
+    e.preventDefault();
+    const {from, to, mode} = Object.fromEntries(new FormData(e.currentTarget));
+    if (from > to) return setError('Ngày kết thúc phải từ ngày bắt đầu.');
+    const maintenance = mode === 'stop';
+    const action = maintenance ? 'Chuyển sang bảo trì' : 'Mở lại';
+    if (!window.confirm(action+' tất cả ca phù hợp của '+court.courtName+' từ '+dateLabel(from)+' đến '+dateLabel(to)+'?')) return;
+    setError('');
+    setBusy(true);
+    try {
+      const count = await request(base+'/'+court.id+'/maintenance', {
+        method:'PUT', body:JSON.stringify({from,to,maintenance})
+      });
+      setPeriod(false);
+      if (count) { setDay(from); cal.reload(); refresh(); }
+      notify(count ? 'Đã cập nhật '+count+' ca của '+court.courtName+'.' : 'Không có ca phù hợp cần thay đổi.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
   function open(item) { setError(''); setEdit(item); }
   const labels = { MAINTENANCE:'Bảo trì', BOOKED:'Đã đặt', LOCKED:'Giữ chỗ', UNAVAILABLE:'Đã qua' };
@@ -40,6 +60,7 @@ export function CalendarPanel({ facilityId, onExtend }) {
     <div className="ops-title"><h2>Lịch và bảng giá</h2>
       {court && <div className="inline-actions">
         <button className="button secondary compact" onClick={() => open(court)}>Đổi tên sân</button>
+        <button className="button secondary compact" onClick={() => {setError(''); setPeriod(true);}}>Bảo trì theo ngày</button>
         <button className="button primary compact" onClick={() => onExtend(court)}>Thêm lịch</button>
       </div>}
     </div>
@@ -68,6 +89,21 @@ export function CalendarPanel({ facilityId, onExtend }) {
           </table></div> : <p>Tuần này chưa có ca. Chọn Thêm lịch để mở sân.</p>}
         </>}
       </>}
+    {period && court && <Modal title={'Lịch bảo trì · '+court.courtName} onClose={() => setPeriod(false)}>
+      <form className="form-stack" onSubmit={applyMaintenance}>
+        <label>Thao tác<select name="mode">
+          <option value="stop">Tạm khóa các ca trống</option>
+          <option value="open">Mở lại các ca đang bảo trì</option>
+        </select></label>
+        <div className="form-row">
+          <label>Từ ngày<input type="date" name="from" min={today()} defaultValue={day < today() ? today() : day} required/></label>
+          <label>Đến hết ngày<input type="date" name="to" min={today()} defaultValue={day < today() ? today() : day} required/></label>
+        </div>
+        <p className="notice">Áp dụng cho các ca đã tạo và chưa bắt đầu. Nếu có ca đang giữ chỗ hoặc đã đặt, hệ thống sẽ dừng việc tạm khóa cả đợt. Mở lại sẽ giữ nguyên giá từng ca.</p>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="button primary" disabled={busy}>Áp dụng cho sân này</button>
+      </form>
+    </Modal>}
     {edit && <Modal title={edit.slotId ? dateLabel(edit.playDate)+' · '+timeLabel(edit.startTime)+' – '+timeLabel(edit.endTime) : 'Đổi tên sân'} onClose={() => setEdit(null)}>
       <form className="form-stack" onSubmit={save}>
         {edit.slotId ? <>
@@ -98,7 +134,7 @@ export function Vouchers({ facilityId, onCreate }) {
     {codes.error ? <ErrorState message={codes.error} retry={codes.reload}/> : codes.loading ? <Loading/> :
       !codes.data.length ? <p className="muted">Chưa phát hành mã ưu đãi.</p> : codes.data.map(v =>
       <div className="member-item" key={v.id}>
-        <div><strong>{v.code} · Giảm {v.discountPercent}% đến {money(v.maxDiscountAmount)}</strong>
+        <div><strong>{v.code} · Giảm {v.issuerType === 'PLATFORM' ? Math.min(10,v.discountPercent) : v.discountPercent}% đến {money(v.maxDiscountAmount)}</strong>
         <small>{v.usedCount}/{v.usageLimit} lượt · Hạn {new Date(createdAtMillis(v.validTo)).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</small></div>
         {createdAtMillis(v.validTo)<=Date.now() ? 'Đã kết thúc' : v.usedCount>=v.usageLimit ? 'Hết lượt' :
           <button className="text-button" disabled={busy} onClick={() => disable(v)}>Dừng mã</button>}

@@ -7,7 +7,7 @@ import { useLoad, Loading, ErrorState } from './ui';
 import './Operations.css';
 
 export function Reports({facilityId, bookings, admin=false}) {
-  const {version} = useApp();
+  const {version,refresh} = useApp();
   const [from,setFrom] = useState(() => today().slice(0,7)+'-01');
   const [to,setTo] = useState(today);
   const [group,setGroup] = useState('day');
@@ -20,7 +20,7 @@ export function Reports({facilityId, bookings, admin=false}) {
   return <section className="panel ops">
     <div className="ops-title">
       <h2>{admin ? 'Doanh thu toàn hệ thống' : 'Hiệu quả khai thác sân'}</h2>
-      <button className="text-button" onClick={resource.reload}>Cập nhật</button>
+      <button className="text-button" onClick={refresh}>Cập nhật</button>
     </div>
     <div className="inline-actions">
       <label>Từ ngày<input type="date" value={from} onChange={e => setFrom(e.target.value)}/></label>
@@ -28,7 +28,8 @@ export function Reports({facilityId, bookings, admin=false}) {
       <label>Phân nhóm<select value={group} onChange={e => setGroup(e.target.value)}>
         <option value="day">Theo ngày</option><option value="month">Theo tháng</option>
         <option value="sportType">Theo bộ môn</option>
-        {admin ? <option value="facilityName">Theo cụm sân</option> : <option value="courtName">Theo sân con</option>}
+        {admin && <option value="facilityName">Theo cụm sân</option>}
+        <option value="courtName">Theo sân con</option>
       </select></label>
     </div>
     {!valid ? <p className="form-error">Chọn khoảng thời gian hợp lệ, tối đa 366 ngày.</p> :
@@ -43,8 +44,8 @@ export function Reports({facilityId, bookings, admin=false}) {
         <p className="muted">Tính theo ngày chơi, gồm tiền cọc bị giữ đã quyết toán. Số đơn bao gồm cả đơn hủy và hết hạn.</p>
         {!stats.count ? <p>Chưa có đơn trong kỳ.</p> : <div className="ops-scroll">
           {stats.groups.map(g => <div key={g.key} className="report-row">
-            <span>{SPORTS[g.key] || g.key}<small> · {g.bookings} đơn</small></span>
-            <meter min={0} max={max} value={g.value} aria-label={g.key}/>
+            <span>{g.label || SPORTS[g.key] || g.key}<small> · {g.bookings} đơn</small></span>
+            <meter min={0} max={max} value={g.value} aria-label={g.label || SPORTS[g.key] || g.key}/>
             <strong>{money(g.value)}</strong>
           </div>)}
         </div>}

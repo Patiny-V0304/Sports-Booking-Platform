@@ -496,5 +496,19 @@ class BookingFlowTest {
         assertThat(service.previewPrice(slotId, "ALL").get("discount")).isEqualByComparingTo("12000");
         assertThatThrownBy(() -> service.disableVoucher(manager, "FACILITY_MANAGER", voucher.getId()))
             .isInstanceOf(AccessDeniedException.class);
+        assertThat(service.vouchers(manager, "ADMIN", null)).extracting(v -> v.getId()).containsExactly(voucher.getId());
+        service.disableVoucher(manager, "ADMIN", voucher.getId());
+        assertThatThrownBy(() -> service.previewPrice(slotId, "ALL")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void reportKeepsCourtIdentifiersAndRequiresAnAdministrator() {
+        var booking = request(null);
+        var day = booking.getPlayDate();
+        assertThatThrownBy(() -> service.report("FACILITY_MANAGER", day, day)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.report("ADMIN", day, day.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
+        var row = service.report("ADMIN", day, day).getFirst();
+        assertThat(row.facilityId()).isEqualTo(facilityId);
+        assertThat(row.courtId()).isEqualTo(booking.getCourtId());
+        assertThat(row.revenueSettled()).isFalse();
     }
 }

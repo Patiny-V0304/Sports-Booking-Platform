@@ -127,4 +127,51 @@ class MatchmakingServiceTest {
         assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isNull();
         verifyNoInteractions(bookings);
     }
+
+    @Test void absenceDoesNotRequireOrRecordASkillVote() {
+        when(bookings.getBookingById(bookingId)).thenReturn(booking(BookingStatus.COMPLETED));
+        when(lobbies.findLockedById(lobbyId)).thenReturn(Optional.of(lobby));
+        var approved = LobbyMember.builder().joinStatus("APPROVED").build();
+        when(members.findByLobbyIdAndUserId(lobbyId, host)).thenReturn(Optional.of(approved));
+        when(members.findByLobbyIdAndUserId(lobbyId, player)).thenReturn(Optional.of(approved));
+        assertThatThrownBy(() -> service.submitPostMatchReviews(host, new PostMatchReviewRequest(bookingId, lobbyId,
+                null, List.of(new PostMatchReviewRequest.PlayerReviewItem(player, null, false)))))
+                .isInstanceOf(IllegalArgumentException.class);
+        service.submitPostMatchReviews(host, new PostMatchReviewRequest(bookingId, lobbyId,
+                null, List.of(new PostMatchReviewRequest.PlayerReviewItem(player, null, true))));
+        verify(identity).adjustReliability(player, -15, "TEAM_NO_SHOW", bookingId);
+        verify(reviews).save(argThat(r -> r.getVotedSkillLevel() == null && r.getIsNoShow()));
+    }
+
+    @Test void rosterShowsOnlyApprovedPlayersAndHidesOtherContributions() {
+        lobby.setSportType(SportTypeEnum.BADMINTON);
+        var me = LobbyMember.builder().userId(player).joinStatus("APPROVED").paymentStatus("PAID").build();
+        var owner = LobbyMember.builder().userId(host).joinStatus("APPROVED").paymentStatus("PAID").build();
+        var pending = LobbyMember.builder().userId(UUID.randomUUID()).joinStatus("PENDING_APPROVAL").build();
+        when(lobbies.findById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(members.findByLobbyIdAndUserId(lobbyId, player)).thenReturn(Optional.of(me));
+        when(members.findByLobbyId(lobbyId)).thenReturn(List.of(owner, me, pending));
+        when(identity.cards(List.of(host, player), SportTypeEnum.BADMINTON)).thenReturn(List.of(
+                new com.sportsplatform.common.dto.PlayerCard(host, "Chủ kèo", SkillLevelEnum.GOOD, 95)));
+        var roster = service.roster(player, lobbyId);
+        assertThat(roster).hasSize(2);
+        assertThat(roster.getFirst().profile().fullName()).isEqualTo("Chủ kèo");
+        assertThat(roster.getFirst().profile().skillLevel()).isEqualTo(SkillLevelEnum.GOOD);
+        assertThat(roster.getFirst().profile().reliabilityScore()).isEqualTo(95);
+        assertThat(roster.getFirst().paymentStatus()).isNull();
+        assertThat(roster.getLast().paymentStatus()).isEqualTo("PAID");
+    }
+
+    @Test void rescheduledBookingUpdatesTeamAndReportsTheChange() {
+        var booking = booking(BookingStatus.BOOKED);
+        lobby.setPlayDate(booking.playDate().minusDays(1));
+        when(bookings.getBookingById(bookingId)).thenReturn(booking);
+        when(lobbies.findLockedByBookingId(bookingId)).thenReturn(Optional.of(lobby));
+        var consumer = new com.sportsplatform.matchmaking.messaging.BookingEventConsumer(lobbies, bookings);
+        consumer.handleBookingEvent(new com.sportsplatform.common.dto.BookingEventPayload(
+                "BOOKING_RESCHEDULED", bookingId, "BK-TEST", host, java.math.BigDecimal.ZERO, "Đổi lịch"));
+        assertThat(lobby.isScheduleChanged()).isTrue();
+        assertThat(lobby.getPlayDate()).isEqualTo(booking.playDate());
+        verify(lobbies).save(lobby);
+    }
 }
