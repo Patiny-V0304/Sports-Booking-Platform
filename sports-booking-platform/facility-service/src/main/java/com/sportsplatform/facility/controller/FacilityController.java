@@ -3,6 +3,7 @@ package com.sportsplatform.facility.controller;
 import com.sportsplatform.common.dto.ApiResponse;
 import com.sportsplatform.common.dto.SlotLockResponse;
 import com.sportsplatform.facility.dto.*;
+import com.sportsplatform.facility.dto.CreateCourtWithSlotsRequest.SlotItem;
 import com.sportsplatform.facility.entity.Court;
 import com.sportsplatform.facility.entity.Facility;
 import com.sportsplatform.facility.service.FacilityService;
@@ -150,7 +151,7 @@ public class FacilityController {
 
     public record Rename(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=50) String name) {}
     public record Schedule(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=1500)
-            List<@jakarta.validation.constraints.NotNull @Valid CreateCourtWithSlotsRequest.SlotItem> slots) {}
+            List<@jakarta.validation.constraints.NotNull @Valid SlotItem> slots) {}
     public record Rate(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Digits(integer=10, fraction=0)
                        java.math.BigDecimal price, @jakarta.validation.constraints.NotNull Boolean maintenance) {}
 
