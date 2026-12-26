@@ -473,4 +473,17 @@ public class BookingService {
         else if (!"ADMIN".equals(role)) throw new AccessDeniedException("Chỉ quản trị viên được dừng mã toàn sàn");
         if (voucher.getValidTo().isAfter(now())) voucher.setValidTo(now());
     }
+
+    public record ReportRow(LocalDate playDate, String facilityName, String courtName, String sportType,
+            String status, boolean revenueSettled, BigDecimal netOwnerDepositRev, BigDecimal platformFee) {}
+
+    @Transactional(readOnly = true)
+    public List<ReportRow> report(String role, LocalDate from, LocalDate to) {
+        if (!"ADMIN".equals(role)) throw new com.sportsplatform.common.security.AccessDeniedException("Chỉ quản trị viên được phép");
+        if (to.isBefore(from) || to.isAfter(from.plusDays(365))) throw new IllegalArgumentException("Chọn tối đa 366 ngày");
+        return bookingRepository.findByPlayDateBetween(from, to).stream()
+                .map(b -> new ReportRow(b.getPlayDate(), b.getFacilityName(), b.getCourtName(),
+                        String.valueOf(b.getSportType()), b.getStatus().name(), b.isRevenueSettled(),
+                        b.getNetOwnerDepositRev(), b.getPlatformFee())).toList();
+    }
 }

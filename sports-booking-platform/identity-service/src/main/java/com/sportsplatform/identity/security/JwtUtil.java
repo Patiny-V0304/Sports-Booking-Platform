@@ -29,6 +29,7 @@ public class JwtUtil {
 
         return Jwts.builder()
                 .subject(user.getId().toString())
+                .claim("version", user.getSessionVersion())
                 .claim("role", user.getRole().name())
                 .claim("fullName", user.getFullName())
                 .issuedAt(now)

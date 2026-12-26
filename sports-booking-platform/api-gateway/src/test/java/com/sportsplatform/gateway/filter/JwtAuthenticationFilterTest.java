@@ -66,4 +66,23 @@ class JwtAuthenticationFilterTest {
         filter.filter(exchange, e -> Mono.empty()).block();
         assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(403);
     }
+
+    @Test void revokedSessionIsRejectedByGateway() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/internal/users/", e -> {
+            if (!"trusted-key".equals(e.getRequestHeaders().getFirst("X-Internal-Key"))) throw new AssertionError();
+            e.getResponseHeaders().add("Content-Type", "application/json");
+            e.sendResponseHeaders(200, 5);
+            e.getResponseBody().write("false".getBytes(StandardCharsets.UTF_8));
+            e.close();
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(filter, "identityUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/users/me")
+                    .header("Authorization", "Bearer " + token("PLAYER")));
+            filter.filter(exchange, e -> { throw new AssertionError("must not forward"); }).block();
+            assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(401);
+        } finally { server.stop(0); }
+    }
 }

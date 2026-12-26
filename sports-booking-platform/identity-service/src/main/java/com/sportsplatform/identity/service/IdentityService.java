@@ -155,4 +155,42 @@ public class IdentityService {
         return userRepository.findAllById(ids).stream().map(u -> new com.sportsplatform.common.dto.PlayerCard(
                 u.getId(), u.getFullName(), levels.get(u.getId()), u.getReliabilityScore())).toList();
     }
+
+    public record Account(UUID id, String fullName, String email, String phone, String role, String status) {
+        static Account of(User u) {
+            return new Account(u.getId(), u.getFullName(), u.getEmail(), u.getPhone(), u.getRole().name(), u.getStatus());
+        }
+    }
+
+    private void requireAdmin(String role) {
+        if (!"ADMIN".equals(role)) throw new com.sportsplatform.common.security.AccessDeniedException("Chỉ quản trị viên được phép");
+    }
+
+    public Map<String, Object> accounts(String role, String query, int page) {
+        requireAdmin(role);
+        if (page < 0 || query.length() > 100) throw new IllegalArgumentException("Bộ lọc không hợp lệ");
+        var result = userRepository.search(query.trim(), org.springframework.data.domain.PageRequest.of(page, 15));
+        return Map.of("items", result.stream().map(Account::of).toList(),
+                "total", result.getTotalElements(), "pages", result.getTotalPages());
+    }
+
+    @Transactional
+    public Account setStatus(String role, UUID actor, UUID id, String status) {
+        requireAdmin(role);
+        if (!"ACTIVE".equals(status) && !"BANNED".equals(status))
+            throw new IllegalArgumentException("Trạng thái không hợp lệ");
+        User user = userRepository.findLockedById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản"));
+        if (actor.equals(id) || user.getRole() == com.sportsplatform.common.enums.RoleEnum.ADMIN)
+            throw new IllegalArgumentException("Không thể thay đổi trạng thái quản trị viên");
+        if (!status.equals(user.getStatus())) {
+            user.setStatus(status);
+            user.setSessionVersion(user.getSessionVersion() + 1);
+        }
+        return Account.of(user);
+    }
+
+    public boolean validSession(UUID id, int version, String role) {
+        return userRepository.findById(id).filter(u -> "ACTIVE".equals(u.getStatus()) &&
+                u.getSessionVersion() == version && u.getRole().name().equals(role)).isPresent();
+    }
 }

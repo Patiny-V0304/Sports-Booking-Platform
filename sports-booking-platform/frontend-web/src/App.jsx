@@ -162,7 +162,7 @@ export default function App() {
                   {item.count > 0 && <span className="nav-pill-count">{item.count}</span>}
                 </NavLink>
               ))}
-              {showPartnerNav && <NavLink to="/quan-ly">Chủ sân</NavLink>}
+              {showPartnerNav && <NavLink to="/quan-ly">{user?.role === 'ADMIN' ? 'Quản trị' : 'Chủ sân'}</NavLink>}
             </nav>
 
             <div className="nav-actions">
@@ -235,7 +235,7 @@ export default function App() {
                 {showPartnerNav && (
                   <NavLink to="/quan-ly">
                     <LayoutDashboard size={18} />
-                    <span>Quản lý cụm sân (Đối tác)</span>
+                    <span>{user?.role === 'ADMIN' ? 'Quản trị hệ thống' : 'Quản lý cụm sân (Đối tác)'}</span>
                   </NavLink>
                 )}
               </nav>

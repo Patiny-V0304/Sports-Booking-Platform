@@ -1,3 +1,4 @@
+import { Reports, Accounts } from '../components/Reports';
 import { buildCalendar } from '../api/calendar';
 import { CalendarPanel, Vouchers } from '../components/CalendarPanel';
 import { useState } from 'react';
@@ -218,10 +219,11 @@ export function ManagementPage() {
   const [busy, setBusy] = useState('');
   const [bookingAction, setBookingAction] = useState(null);
 
+  const admin = user?.role === 'ADMIN';
   const allowed = user && ['FACILITY_MANAGER', 'ADMIN'].includes(user.role);
   const facilities = useLoad(
-    () => (!allowed ? [] : isDemo ? demoFacilities.map(f => ({ ...f, status: 'ACTIVE' })) : api.ownerFacilities()),
-    [allowed, user?.userId, version]
+    () => (!allowed || admin ? [] : isDemo ? demoFacilities.map(f => ({ ...f, status: 'ACTIVE' })) : api.ownerFacilities()),
+    [allowed, admin, user?.userId, version]
   );
   const defaultFacility = facilities.data?.find(f => f.status === 'ACTIVE' && f.name !== 'San mo phong thanh toan');
   const facilityId = (facilities.data || []).some(f => f.id === selected) ? selected : defaultFacility?.id ?? facilities.data?.[0]?.id;
@@ -312,22 +314,28 @@ export function ManagementPage() {
           <div className="breadcrumb-trail">
             <Link to="/">Trang chủ</Link>
             <ChevronRight size={14} />
-            <span>Bàn điều hành sân</span>
+            <span>{admin ? 'Quản trị' : 'Bàn điều hành sân'}</span>
           </div>
           <div className="page-banner-inner">
             <div>
+              {admin ? <>
+                <span className="section-kicker on-dark">QUẢN TRỊ HỆ THỐNG</span>
+                <h1>Quản trị Sân Nhà</h1>
+                <p>Theo dõi phí nền tảng, quản lý tài khoản, duyệt sân và đối soát thanh toán.</p>
+              </> : <>
               <span className="section-kicker on-dark">ĐIỀU HÀNH CỤM SÂN &amp; SỔ CÁI</span>
               <h1>Bàn điều hành đối tác chủ sân</h1>
               <p>Gọi xác nhận yêu cầu đặt sân, quét mã QR check-in và quyết toán doanh thu minh bạch.</p>
+              </>}
             </div>
-            <button
+            {!admin && <button
               type="button"
               className="button volt"
               onClick={() => setModal('facility')}
               disabled={isDemo}
             >
               <Plus size={17} /> Đăng ký cụm sân mới
-            </button>
+            </button>}
           </div>
         </div>
       </section>
@@ -339,7 +347,7 @@ export function ManagementPage() {
           </p>
         )}
 
-        {facilities.loading ? (
+        {admin ? (!isDemo && <><Reports admin/><Accounts/></>) : facilities.loading ? (
           <Loading />
         ) : facilities.error ? (
           <ErrorState message={facilities.error} retry={facilities.reload} />
@@ -385,7 +393,7 @@ export function ManagementPage() {
             {!isDemo && current && <button className="text-button" onClick={() => setModal('edit')}>Sửa thông tin cụm sân</button>}
             {!isDemo && current?.status === 'ACTIVE' && <CalendarPanel key={facilityId} facilityId={facilityId}
               onExtend={court => { setExtension(court); setModal('extend'); }}/>}
-            <div className="stat-grid">
+            {!isDemo && facilityId && !bookings.error ? (bookings.loading ? <Loading/> : <Reports bookings={list} facilityId={facilityId}/>) : <div className="stat-grid">
               <div className="stat-card">
                 <span><CalendarDays size={18} /> Tổng vé đặt sân</span>
                 <strong>{list.length}</strong>
@@ -403,7 +411,7 @@ export function ManagementPage() {
                 </strong>
                 <small>Sau chiết khấu 10% vận hành nền tảng</small>
               </div>
-            </div>
+            </div>}
 
             <section className="panel">
               <h2>Sổ theo dõi vé đặt tại sân</h2>

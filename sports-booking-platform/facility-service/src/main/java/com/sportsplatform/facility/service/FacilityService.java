@@ -376,4 +376,10 @@ public class FacilityService {
         return facilityReviewRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(r -> new FacilityReviews.Mine(r.getBookingId(), r.getStarRating(), r.getComment())).toList();
     }
+
+    public long capacity(UUID actor, UUID facility, java.time.LocalDate from, java.time.LocalDate to) {
+        AccessPolicy.requireOwner(actor, getFacility(facility).getManagerId());
+        if (to.isBefore(from) || to.isAfter(from.plusDays(365))) throw new IllegalArgumentException("Chọn tối đa 366 ngày");
+        return courtSlotRepository.countByCourt_Facility_IdAndPlayDateBetweenAndStatusNot(facility, from, to, "MAINTENANCE");
+    }
 }

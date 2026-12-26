@@ -174,4 +174,10 @@ public class FacilityController {
         facilityService.editSlot(actor, id, court, slot, request.price(), request.maintenance());
         return ApiResponse.success("Đã cập nhật ca", null);
     }
+
+    @GetMapping("/facilities/{facility}/courts/capacity")
+    public ApiResponse<Long> capacity(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID facility,
+            @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
+        return ApiResponse.success("Số ca kinh doanh", facilityService.capacity(actor, facility, from, to));
+    }
 }

@@ -16,4 +16,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @org.springframework.data.jpa.repository.Query("select u from User u where u.phone = :phone or lower(u.email) = lower(:email)")
     Optional<User> findByPhoneOrEmail(@org.springframework.data.repository.query.Param("phone") String phone,
                                     @org.springframework.data.repository.query.Param("email") String email);
+
+    @org.springframework.data.jpa.repository.Query("""
+        select u from User u where lower(u.fullName) like lower(concat('%', :q, '%'))
+          or lower(u.email) like lower(concat('%', :q, '%')) or u.phone like concat('%', :q, '%')
+        order by u.createdAt desc, u.id
+        """)
+    org.springframework.data.domain.Page<User> search(@org.springframework.data.repository.query.Param("q") String q,
+            org.springframework.data.domain.Pageable pageable);
 }

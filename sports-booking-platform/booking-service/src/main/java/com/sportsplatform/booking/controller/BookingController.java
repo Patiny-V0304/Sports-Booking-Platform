@@ -200,4 +200,10 @@ public class BookingController {
         bookingService.disableVoucher(actor, role, id);
         return ApiResponse.success("Đã dừng mã", null);
     }
+
+    @GetMapping("/admin/reports/bookings")
+    public ApiResponse<List<BookingService.ReportRow>> report(@RequestHeader("X-User-Role") String role,
+            @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
+        return ApiResponse.success("Báo cáo đặt sân", bookingService.report(role, from, to));
+    }
 }

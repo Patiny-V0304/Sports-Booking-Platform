@@ -20,6 +20,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     @Value("${app.jwt.secret}") private String jwtSecret;
     @Value("${app.internal-key:local-development-internal-key-change-me}") private String internalKey;
 
+    @Value("${services.identity-url:http://localhost:8081}") private String identityUrl;
+    private final org.springframework.web.reactive.function.client.WebClient identity =
+            org.springframework.web.reactive.function.client.WebClient.create();
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
@@ -60,7 +64,19 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         if (managerRoute && !Set.of("FACILITY_MANAGER", "ADMIN").contains(role)) {
             return error(exchange, HttpStatus.FORBIDDEN, "Chức năng chỉ dành cho chủ sân");
         }
-        return forward(exchange, chain, claims.getSubject(), role);
+        int version = claims.get("version") instanceof Integer v ? v : 0;
+        return identity.get().uri(identityUrl + "/api/v1/internal/users/{id}/session?version={v}&role={role}",
+                        claims.getSubject(), version, role)
+                .header("X-Internal-Key", internalKey).retrieve().bodyToMono(Boolean.class)
+                .timeout(java.time.Duration.ofSeconds(4))
+                .map(valid -> valid ? HttpStatus.OK : HttpStatus.UNAUTHORIZED)
+                .defaultIfEmpty(HttpStatus.SERVICE_UNAVAILABLE)
+                .onErrorReturn(HttpStatus.SERVICE_UNAVAILABLE)
+                .flatMap(status -> switch (status) {
+                    case OK -> forward(exchange, chain, claims.getSubject(), role);
+                    case UNAUTHORIZED -> error(exchange, status, "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.");
+                    default -> error(exchange, status, "Tạm thời không thể xác minh phiên đăng nhập");
+                });
     }
 
     private boolean isPublic(String path, HttpMethod method) {

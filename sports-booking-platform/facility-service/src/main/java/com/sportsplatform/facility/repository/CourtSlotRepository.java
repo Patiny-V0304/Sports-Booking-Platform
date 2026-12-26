@@ -14,4 +14,6 @@ public interface CourtSlotRepository extends JpaRepository<CourtSlot, UUID> {
     List<CourtSlot> findByCourt_Facility_IdAndPlayDateOrderByStartTimeAsc(UUID facilityId, LocalDate playDate);
 
     List<CourtSlot> findByCourtIdAndPlayDateBetween(UUID courtId, LocalDate from, LocalDate to);
+
+    long countByCourt_Facility_IdAndPlayDateBetweenAndStatusNot(UUID facilityId, LocalDate from, LocalDate to, String status);
 }

@@ -9,7 +9,7 @@ export default function OwnerWalletPanel() {
   const { user, version, refresh, notify } = useApp();
   const [busy, setBusy] = useState(false), [reference, setReference] = useState({});
   const [withdrawalId, setWithdrawalId] = useState(() => crypto.randomUUID());
-  const wallet = useLoad(() => isDemo ? { available: 0, reserved: 0, pendingEarnings: 0, entries: [], withdrawals: [] } : api.ownerWallet(), [user.userId, version], { pollInterval: isDemo ? 0 : 10000 });
+  const wallet = useLoad(() => user.role === 'ADMIN' || isDemo ? { available: 0, reserved: 0, pendingEarnings: 0, entries: [], withdrawals: [] } : api.ownerWallet(), [user.userId, version], { pollInterval: isDemo ? 0 : 10000 });
   const queue = useLoad(() => user.role === 'ADMIN' && !isDemo ? api.pendingWithdrawals() : [], [user.role, user.userId, version], { pollInterval: user.role === 'ADMIN' && !isDemo ? 10000 : 0 });
   async function withdraw(event) {
     event.preventDefault(); if (busy) return; const form = event.currentTarget;
@@ -28,7 +28,7 @@ export default function OwnerWalletPanel() {
     } catch (e) { notify(e.message, true); } finally { setBusy(false); }
   }
   return <>
-    <section className="panel">
+    {user.role !== 'ADMIN' && <section className="panel">
       <h2>Số dư và rút tiền chủ sân</h2>
       <div className="booking-sync"><span>{wallet.refreshError || 'Số dư và yêu cầu rút được cập nhật từ hệ thống.'}</span><button type="button" className="text-button" onClick={() => { wallet.reload(); queue.reload(); }}>Cập nhật số dư</button></div>
       {isDemo && <p className="notice">Bản trải nghiệm không nhận hoặc chuyển tiền thật. Đăng nhập hệ thống thật để xem số dư.</p>}
@@ -47,7 +47,7 @@ export default function OwnerWalletPanel() {
         {!wallet.data.entries.length && <p className="muted">Chưa có giao dịch số dư.</p>}
         {wallet.data.entries.map(e => <div className="member-item" key={e.id}><div><strong>{e.description}</strong><small>{e.createdAt?.replace('T', ' ')}</small></div><strong>{money(e.amount)}</strong></div>)}
       </>}
-    </section>
+    </section>}
     {user.role === 'ADMIN' && <section className="panel"><h2>Yêu cầu rút tiền chờ admin xử lý</h2><p className="notice">Chuyển khoản thật đến tài khoản được yêu cầu, sau đó nhập mã giao dịch và xác nhận đã chuyển.</p>
       {queue.refreshError && <p className="form-error" role="status">{queue.refreshError}</p>}
       {queue.loading ? <Loading /> : queue.error ? <ErrorState message={queue.error} retry={queue.reload} /> : !queue.data.length ? <p>Không có yêu cầu chờ xử lý.</p> : queue.data.map(w => <form className="panel form-stack" key={w.id} onSubmit={e => { e.preventDefault(); process(w, 'PAID'); }}>

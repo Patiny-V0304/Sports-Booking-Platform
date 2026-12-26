@@ -71,4 +71,21 @@ public class IdentityController {
             @RequestParam com.sportsplatform.common.enums.SportTypeEnum sportType) {
         return identityService.cards(ids, sportType);
     }
+
+    @GetMapping("/admin/users")
+    public ApiResponse<Map<String, Object>> accounts(@RequestHeader("X-User-Role") String role,
+            @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page) {
+        return ApiResponse.success("Danh sách tài khoản", identityService.accounts(role, q, page));
+    }
+
+    @PutMapping("/admin/users/{id}/status")
+    public ApiResponse<IdentityService.Account> setStatus(@RequestHeader("X-User-Role") String role,
+            @RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id, @RequestParam String status) {
+        return ApiResponse.success("Đã cập nhật tài khoản", identityService.setStatus(role, actor, id, status));
+    }
+
+    @GetMapping("/internal/users/{id}/session")
+    public boolean validSession(@PathVariable UUID id, @RequestParam int version, @RequestParam String role) {
+        return identityService.validSession(id, version, role);
+    }
 }
