@@ -180,6 +180,7 @@ export function ProfilePage() {
                 </form>
               </section>
 
+              {!isDemo && profile && <PaymentProfile profile={profile} reload={resource.reload} />}
               {isDemo && (
                 <section className="panel">
                   <h3>Chuyển nhanh sang góc nhìn Chủ sân</h3>
@@ -763,4 +764,42 @@ function OwnerForm({ type, facilityId, onClose, current, court }) {
       </form>
     </Modal>
   );
+}
+
+function PaymentProfile({profile, reload}) {
+  const {notify} = useApp();
+  const [busy, setBusy] = useState(false);
+  const reasons = {TEAM_NO_SHOW:'Vắng mặt khi ghép đội', NO_SHOW:'Không đến sân', LATE_CANCEL:'Hủy muộn', COMPLETED:'Hoàn thành trận'};
+  async function save(event) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    try {
+      await request('/users/me/vietqr', {method:'PUT', body:JSON.stringify(values)});
+      notify('Đã lưu thông tin nhận tiền cho kèo mới.');
+      reload();
+    } catch(e) { notify(e.message,true); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <section className="panel ops">
+      <h2>Nhận tiền góp khi mở kèo</h2>
+      <form className="form-stack" onSubmit={save}>
+        <div className="form-row">
+          <label>Ngân hàng<input required maxLength={50} name="bankName" defaultValue={profile.bankName || ''}/></label>
+          <label>Số tài khoản<input required inputMode="numeric" pattern="[0-9]{5,30}" name="bankAccountNo" defaultValue={profile.bankAccountNo || ''}/></label>
+        </div>
+        <label>Đường dẫn ảnh VietQR<input type="url" pattern="https://.*" required maxLength={500} name="vietqrImageUrl" defaultValue={profile.vietqrImageUrl || ''}/></label>
+        <button className="button secondary" disabled={busy}>Lưu VietQR</button>
+      </form>
+    </section>
+    <section className="panel ops">
+      <h2>Lịch sử điểm uy tín</h2>
+      {!profile.history?.length ? <p className="muted">Chưa ghi nhận thay đổi.</p> :
+        <div className="ops-scroll">{profile.history.map((entry,i) => <div className="member-item" key={i}>
+          <span>{new Date(entry.date).toLocaleDateString('vi-VN')} · {reasons[entry.reason] || entry.reason}</span>
+          <strong>{entry.delta > 0 ? '+' : ''}{entry.delta}</strong>
+        </div>)}</div>}
+    </section>
+  </>;
 }

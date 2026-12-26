@@ -65,4 +65,10 @@ public class IdentityController {
         identityService.adjustReliabilityScore(userId, delta, reason, bookingId);
         return ResponseEntity.ok(ApiResponse.success("Đã cập nhật điểm uy tín", null));
     }
+
+    @PostMapping("/internal/users/cards")
+    public java.util.List<com.sportsplatform.common.dto.PlayerCard> cards(@RequestBody java.util.List<UUID> ids,
+            @RequestParam com.sportsplatform.common.enums.SportTypeEnum sportType) {
+        return identityService.cards(ids, sportType);
+    }
 }

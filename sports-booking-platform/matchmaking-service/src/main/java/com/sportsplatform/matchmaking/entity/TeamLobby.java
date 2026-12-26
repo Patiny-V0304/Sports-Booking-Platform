@@ -63,6 +63,7 @@ public class TeamLobby {
     private BigDecimal shareAmountPerPerson;
 
     @Column(name = "host_vietqr_url", columnDefinition = "TEXT", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String hostVietqrUrl;
 
     @Builder.Default

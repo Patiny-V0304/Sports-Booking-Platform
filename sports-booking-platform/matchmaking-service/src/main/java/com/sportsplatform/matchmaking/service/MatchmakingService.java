@@ -109,9 +109,16 @@ public class MatchmakingService {
 
     public List<TeamLobby> getMyLobbies(UUID userId) { return teamLobbyRepository.findMyLobbies(userId); }
 
+    @Transactional(readOnly = true)
     public LobbyMember getMyMembership(UUID userId, UUID lobbyId) {
-        return lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, userId)
+        var member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Bạn chưa tham gia phòng này"));
+        var lobby = member.getLobby();
+        if ("APPROVED".equals(member.getJoinStatus()) && "UNPAID".equals(member.getPaymentStatus())
+                && lobby.getShareAmountPerPerson().signum() > 0 && isActive(lobby)) {
+            member.setHostVietqrUrl(lobby.getHostVietqrUrl());
+        }
+        return member;
     }
 
     @Transactional(readOnly = true)
@@ -201,6 +208,7 @@ public class MatchmakingService {
         if (!"MEMBER".equals(member.getRoleInLobby()) || !"UNPAID".equals(member.getPaymentStatus())) {
             throw new IllegalStateException("Khoản chia sẻ đã được báo hoặc đã được xác nhận");
         }
+        if (lobby.getShareAmountPerPerson().signum() <= 0) throw new IllegalStateException("Kèo miễn phí");
         member.setPaymentStatus("REPORTED_PAID");
         return lobbyMemberRepository.save(member);
     }
@@ -214,12 +222,10 @@ public class MatchmakingService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phòng ghép kèo"));
 
         AccessPolicy.requireOwner(hostId, lobby.getHostId());
-        requireFutureLobby(lobby);
-
         LobbyMember member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, memberUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thành viên trong phòng"));
 
-        if (!"APPROVED".equals(member.getJoinStatus()) || !"REPORTED_PAID".equals(member.getPaymentStatus())) {
+        if (!"MEMBER".equals(member.getRoleInLobby()) || !"REPORTED_PAID".equals(member.getPaymentStatus())) {
             throw new IllegalStateException("Thành viên phải được duyệt và đã báo chuyển khoản");
         }
         member.setPaymentStatus("PAID");
@@ -251,6 +257,7 @@ public class MatchmakingService {
         if (req.facilityReview() != null) AccessPolicy.requireOwner(reviewerId, booking.bookerId());
         if (req.anonymousPlayerReviews() != null && !req.anonymousPlayerReviews().isEmpty()) {
             if (lobby == null) throw new IllegalArgumentException("Thiếu mã phòng ghép kèo");
+            if ("CLOSED".equals(lobby.getStatus())) throw new IllegalStateException("Kèo đã giải tán");
             String hash = sha256Hash(lobby.getId() + ":" + reviewerId);
             java.util.Set<UUID> targets = new java.util.HashSet<>();
             for (PostMatchReviewRequest.PlayerReviewItem item : req.anonymousPlayerReviews()) {
@@ -279,8 +286,7 @@ public class MatchmakingService {
     }
 
     private void requireFutureLobby(TeamLobby lobby) {
-        if (!java.util.Set.of("OPEN", "FULL").contains(lobby.getStatus())
-                || !LocalDateTime.of(lobby.getPlayDate(), lobby.getStartTime()).isAfter(LocalDateTime.now(PLAY_ZONE))) {
+        if (!isActive(lobby)) {
             throw new IllegalStateException("Phòng đã đóng hoặc trận đấu đã bắt đầu");
         }
     }
@@ -299,5 +305,75 @@ public class MatchmakingService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Không thể khởi tạo thuật toán SHA-256", e);
         }
+    }
+
+    private boolean isActive(TeamLobby lobby) {
+        return java.util.Set.of("OPEN", "FULL").contains(lobby.getStatus())
+                && LocalDateTime.of(lobby.getPlayDate(), lobby.getStartTime()).isAfter(LocalDateTime.now(PLAY_ZONE));
+    }
+
+    public record Participant(UUID userId, String roleInLobby, String joinStatus, String paymentStatus,
+            com.sportsplatform.common.dto.PlayerCard profile, boolean reviewed) {}
+
+    @Transactional(readOnly = true)
+    public List<Participant> roster(UUID actor, UUID id) {
+        var lobby = teamLobbyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy kèo"));
+        boolean host = actor.equals(lobby.getHostId());
+        if (!host) {
+            requireApprovedMember(id, actor);
+            if (java.util.Set.of("CLOSED", "CANCELLED").contains(lobby.getStatus()))
+                throw new AccessDeniedException("Kèo đã đóng");
+        }
+        var members = lobbyMemberRepository.findByLobbyId(id).stream()
+                .filter(m -> host || "APPROVED".equals(m.getJoinStatus())).toList();
+        var cards = new java.util.HashMap<UUID, com.sportsplatform.common.dto.PlayerCard>();
+        var ids = members.stream().map(LobbyMember::getUserId).toList();
+        for (int i = 0; i < ids.size(); i += 100) {
+            identityClient.cards(ids.subList(i, Math.min(i + 100, ids.size())), lobby.getSportType())
+                    .forEach(c -> cards.put(c.userId(), c));
+        }
+        String hash = sha256Hash(id + ":" + actor);
+        return members.stream().map(m -> new Participant(m.getUserId(), m.getRoleInLobby(), m.getJoinStatus(),
+                host || actor.equals(m.getUserId()) ? m.getPaymentStatus() : null, cards.get(m.getUserId()),
+                "COMPLETED".equals(lobby.getStatus()) && reviewRepository
+                        .existsByLobbyIdAndReviewerHashAndTargetUserId(id, hash, m.getUserId()))).toList();
+    }
+
+    @Transactional
+    public void close(UUID actor, UUID id) {
+        var lobby = teamLobbyRepository.findLockedById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy kèo"));
+        AccessPolicy.requireOwner(actor, lobby.getHostId());
+        requireFutureLobby(lobby);
+        lobby.setStatus("CLOSED");
+    }
+
+    @Transactional
+    public void changeMember(UUID actor, UUID id, UUID target, String action) {
+        var lobby = teamLobbyRepository.findLockedById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy kèo"));
+        if (!actor.equals(target)) AccessPolicy.requireOwner(actor, lobby.getHostId());
+        if (target.equals(lobby.getHostId())) throw new IllegalStateException("Chủ kèo không thể rời đội");
+        var member = lobbyMemberRepository.findByLobbyIdAndUserId(id, target)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy thành viên"));
+        boolean approved = "APPROVED".equals(member.getJoinStatus());
+        if ("leave".equals(action)) {
+            requireFutureLobby(lobby);
+            if (approved) {
+                lobby.setCurrentRecruits(lobby.getCurrentRecruits() - 1);
+                lobby.setStatus("OPEN");
+            } else if (!"PENDING_APPROVAL".equals(member.getJoinStatus())) {
+                throw new IllegalStateException("Thành viên đã rời đội");
+            }
+            member.setJoinStatus(actor.equals(target) ? "LEFT" : "KICKED");
+            return;
+        }
+        if (approved && !java.util.Set.of("CANCELLED", "CLOSED").contains(lobby.getStatus()))
+            throw new IllegalStateException("Chưa phát sinh hoàn tiền");
+        if ("refund".equals(action) && "PAID".equals(member.getPaymentStatus())) {
+            AccessPolicy.requireOwner(actor, lobby.getHostId());
+            member.setPaymentStatus("REFUND_SENT");
+        } else if ("received".equals(action) && "REFUND_SENT".equals(member.getPaymentStatus())) {
+            AccessPolicy.requireOwner(actor, target);
+            member.setPaymentStatus("REFUNDED");
+        } else throw new IllegalStateException("Trạng thái hoàn tiền không hợp lệ");
     }
 }

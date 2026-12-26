@@ -105,4 +105,22 @@ public class MatchmakingController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Cảm ơn bạn đã gửi đánh giá trận đấu!", null));
     }
+
+    @GetMapping("/lobbies/{id}/roster")
+    public ApiResponse<List<MatchmakingService.Participant>> roster(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        return ApiResponse.success("Danh sách thành viên", matchmakingService.roster(actor, id));
+    }
+
+    @PutMapping("/lobbies/{id}/close")
+    public ApiResponse<Void> close(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        matchmakingService.close(actor, id);
+        return ApiResponse.success("Đã giải tán kèo và giữ lịch sân", null);
+    }
+
+    @PutMapping("/lobbies/{id}/members/{target}/{action:leave|refund|received}")
+    public ApiResponse<Void> changeMember(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+            @PathVariable UUID target, @PathVariable String action) {
+        matchmakingService.changeMember(actor, id, target, action);
+        return ApiResponse.success("Đã cập nhật thành viên", null);
+    }
 }

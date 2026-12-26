@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   UsersRound,
+  ChevronRight,
+  UserRoundCheck,
   CalendarDays,
   MapPin,
   Plus,
   LoaderCircle,
-  UserRoundCheck,
+
   Check,
   ExternalLink,
-  ChevronRight,
+
 } from 'lucide-react';
 import { api, isDemo, request } from '../api/client';
 import { SPORTS, LEVELS, dateLabel, money, timeLabel } from '../api/domain';
@@ -23,7 +25,7 @@ export default function Community() {
   const [busy, setBusy] = useState('');
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(null);
-  const [sharing, setSharing] = useState(null);
+
 
   const resource = useLoad(async () => {
     const [open, mine] = await Promise.all([api.lobbies(), user ? api.myLobbies() : []]);
@@ -124,7 +126,7 @@ export default function Community() {
                       <SportIcon type={l.sportType} size={24} />
                     </span>
                     <div>
-                      <span className="tag-sport">{SPORTS[l.sportType]}</span>
+                      <span className="tag-sport">{SPORTS[l.sportType]} · {roomStates[l.status]}</span>
                       <h2>{l.title || `Giao lưu ${SPORTS[l.sportType]?.toLowerCase()}`}</h2>
                     </div>
                     <span className="level-badge">{LEVELS[l.requiredSkillLevel]}</span>
@@ -167,15 +169,15 @@ export default function Community() {
                     <div>
                       <strong>{money(l.shareAmountPerPerson)}</strong>
                       <small> / người</small>
-                      <span>{l.hostName ? `Chủ kèo: ${l.hostName}` : 'Chia đều chi phí tại sân'}</span>
+                      <span>{l.hostName ? `Chủ kèo: ${l.hostName}` : 'Chia chi phí với chủ kèo'}</span>
                     </div>
                     {l.hostId === user?.userId ? (
                       <button type="button" className="button secondary compact" onClick={() => setManaging(l)}>
-                        Duyệt thành viên
+                        {l.status === 'COMPLETED' ? 'Đánh giá đội' : 'Quản lý đội'}
                       </button>
                     ) : mineIds.has(l.id) ? (
-                      <button type="button" className="button secondary compact" onClick={() => setSharing(l)}>
-                        Trạng thái tham gia
+                      <button type="button" className="button secondary compact" onClick={() => setManaging(l)}>
+                        {l.status === 'COMPLETED' ? 'Xem đội và đánh giá' : 'Trạng thái tham gia'}
                       </button>
                     ) : (
                       <button
@@ -204,7 +206,7 @@ export default function Community() {
 
         {creating && <CreateLobby onClose={() => setCreating(false)} />}
         {managing && <MembersModal lobby={managing} onClose={() => setManaging(null)} />}
-        {sharing && <ShareModal lobby={sharing} onClose={() => setSharing(null)} />}
+
       </div>
     </div>
   );
@@ -214,6 +216,7 @@ function CreateLobby({ onClose }) {
   const { notify, refresh } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const profile = useLoad(() => isDemo ? null : api.profile(), []);
   const resource = useLoad(() => api.bookings(), []);
   const eligible = (resource.data || []).filter(
     b => b.status === 'BOOKED' && b.hasMatchmaking && new Date(`${b.playDate}T${b.startTime}+07:00`) > new Date()
@@ -289,7 +292,7 @@ function CreateLobby({ onClose }) {
           </label>
           <label>
             Link ảnh VietQR nhận tiền chia sân
-            <input name="hostVietqrUrl" type="url" pattern="https://.*" required placeholder="https://..." />
+            <input defaultValue={profile.data?.vietqrImageUrl || ''} name="hostVietqrUrl" type="url" pattern="https://.*" required placeholder="https://..." />
             <small>Chỉ dẫn link HTTPS tới mã VietQR nhận khoản chia sẻ; tuyệt đối không nhập số thẻ.</small>
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
@@ -302,131 +305,91 @@ function CreateLobby({ onClose }) {
   );
 }
 
+
+const roomStates = { OPEN: 'Đang tuyển', FULL: 'Đủ người', CLOSED: 'Đã giải tán', CANCELLED: 'Đã hủy', COMPLETED: 'Đã kết thúc' };
+const joins = { APPROVED:'Đã duyệt', PENDING_APPROVAL:'Chờ duyệt', LEFT:'Đã rời', KICKED:'Đã mời ra', REJECTED:'Đã từ chối' };
+const payments = { UNPAID:'Chưa góp', REPORTED_PAID:'Chờ xác nhận chuyển khoản', PAID:'Đã góp', REFUND_SENT:'Chờ xác nhận nhận lại tiền', REFUNDED:'Đã hoàn tiền' };
+
 function MembersModal({ lobby, onClose }) {
-  const { notify, refresh, version } = useApp();
-  const [busy, setBusy] = useState('');
-  const resource = useLoad(() => (isDemo ? [] : request(`/lobbies/${lobby.id}/members`)), [lobby.id, version]);
-
-  async function action(member, decision) {
-    setBusy(member.userId);
-    try {
-      await request(
-        `/lobbies/${lobby.id}/members/${member.userId}/${decision === 'PAID' ? 'confirm-paid' : `approval?decision=${decision}`}`,
-        { method: 'PUT' }
-      );
-      refresh();
-      notify('Đã cập nhật danh sách đội hình.');
-    } catch (e) {
-      notify(e.message, true);
-    } finally {
-      setBusy('');
-    }
-  }
-
-  return (
-    <Modal title="Quản lý đội hình trong phòng" onClose={onClose}>
-      <p className="modal-description">{lobby.facilityName} · {dateLabel(lobby.playDate)}</p>
-      {resource.loading ? (
-        <Loading />
-      ) : resource.error ? (
-        <ErrorState message={resource.error} retry={resource.reload} />
-      ) : !resource.data.length ? (
-        <EmptyState
-          icon={UsersRound}
-          title="Chưa có yêu cầu xin nhập đội"
-          description="Khi có người chơi gửi yêu cầu tham gia, bạn có thể duyệt hoặc xác nhận chia tiền tại đây."
-        />
-      ) : (
-        <div className="member-list">
-          {resource.data.map(m => (
-            <div className="member-item" key={m.id}>
-              <div>
-                <strong>{m.roleInLobby === 'HOST' ? 'Chủ phòng' : `Tay vợt ${m.userId.slice(0, 8)}`}</strong>
-                <small>
-                  {m.joinStatus === 'PENDING_APPROVAL' ? 'Chờ duyệt' : m.joinStatus === 'APPROVED' ? 'Đã duyệt' : 'Đã từ chối'} ·{' '}
-                  {m.paymentStatus === 'PAID' ? 'Đã nhận tiền' : m.paymentStatus === 'REPORTED_PAID' ? 'Đã báo chuyển khoản' : 'Chưa thanh toán'}
-                </small>
-              </div>
-              {m.joinStatus === 'PENDING_APPROVAL' && (
-                <div className="inline-actions">
-                  <button type="button" className="button secondary compact" disabled={!!busy} onClick={() => action(m, 'REJECTED')}>
-                    Từ chối
-                  </button>
-                  <button type="button" className="button primary compact" disabled={!!busy} onClick={() => action(m, 'APPROVED')}>
-                    Duyệt vào đội
-                  </button>
-                </div>
-              )}
-              {m.paymentStatus === 'REPORTED_PAID' && (
-                <button type="button" className="button primary compact" disabled={!!busy} onClick={() => action(m, 'PAID')}>
-                  Đã nhận tiền
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </Modal>
-  );
-}
-
-function ShareModal({ lobby, onClose }) {
-  const { notify } = useApp();
+  const { user, refresh, notify, version } = useApp();
   const [busy, setBusy] = useState(false);
-  const member = useLoad(() => api.myMembership(lobby.id), [lobby.id]);
-  const validQr = /^https:\/\//.test(lobby.hostVietqrUrl || '');
+  const host = user.userId === lobby.hostId;
+  const root = '/lobbies/' + lobby.id;
+  const closed = ['CANCELLED','CLOSED'].includes(lobby.status);
+  const active = ['OPEN','FULL'].includes(lobby.status) && Date.parse(lobby.playDate + 'T' + lobby.startTime + '+07:00') > Date.now();
+  const state = useLoad(async () => {
+    if (isDemo && host) return {roster:[]};
+    const me = host ? null : await api.myMembership(lobby.id);
+    const roster = !isDemo && (host || (me.joinStatus === 'APPROVED' && !closed)) ? await request(root + '/roster') : [me];
+    return { me, roster };
+  }, [lobby.id, version], {pollInterval: 20000});
 
-  async function report() {
+  async function act(path, method = 'PUT', body, question) {
+    if (busy || (question && !window.confirm(question))) return;
     setBusy(true);
     try {
-      await request(`/lobbies/${lobby.id}/report-paid`, { method: 'POST' });
-      notify('Đã báo chuyển khoản chia tiền sân cho chủ phòng.');
-      onClose();
-    } catch (e) {
-      notify(e.message, true);
-    } finally {
-      setBusy(false);
-    }
+      await request(path, {method, body: JSON.stringify(body)});
+      notify(body ? 'Đã gửi đánh giá ẩn danh.' : 'Đã cập nhật kèo.');
+      refresh();
+      if (path.endsWith('/close') || (!host && path.endsWith('/leave'))) onClose();
+    } catch (e) { notify(e.message, true); }
+    finally { setBusy(false); }
   }
-
-  const startsAt = Date.parse(`${lobby.playDate}T${lobby.startTime}+07:00`);
-  let status;
-  if (member.loading) status = <Loading />;
-  else if (member.error) status = <ErrorState message={member.error} retry={member.reload} />;
-  else if (member.data?.joinStatus === 'PENDING_APPROVAL') status = 'Yêu cầu của bạn đang chờ chủ phòng duyệt.';
-  else if (member.data?.joinStatus !== 'APPROVED') status = 'Yêu cầu tham gia của bạn chưa được chấp nhận.';
-  else if (member.data.paymentStatus === 'PAID') status = 'Chủ phòng đã xác nhận nhận tiền của bạn.';
-  else if (member.data.paymentStatus === 'REPORTED_PAID') status = 'Bạn đã báo chuyển khoản. Đang chờ chủ phòng xác nhận.';
-  else if (!['OPEN', 'FULL'].includes(lobby.status) || !(startsAt > Date.now())) status = 'Phòng đã đóng hoặc trận đã bắt đầu.';
-  if (status) return <Modal title="Trạng thái tham gia" onClose={onClose}>{status}</Modal>;
-
-  return (
-    <Modal title="Chia sẻ phí sân cùng đồng đội" onClose={onClose}>
-      <div className="receipt">
-        <strong>{lobby.facilityName}</strong>
-        <span>{dateLabel(lobby.playDate)} · {timeLabel(lobby.startTime)}–{timeLabel(lobby.endTime)}</span>
-        <div>
-          <span>Mức góp mỗi người</span>
-          <strong style={{ color: 'var(--primary)' }}>{money(lobby.shareAmountPerPerson)}</strong>
-        </div>
-      </div>
-      <p className="notice">
-        Chỉ chuyển khoản khi yêu cầu tham gia đã được chủ phòng phê duyệt và kiểm tra đúng tên người nhận.
-      </p>
-      {validQr && (
-        <a
-          className="button secondary full-width"
-          href={lobby.hostVietqrUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ marginBottom: 10 }}
-        >
-          <ExternalLink size={16} /> Mở mã VietQR của chủ phòng
-        </a>
-      )}
-      <button type="button" className="button primary full-width" disabled={busy} onClick={report}>
-        {busy && <LoaderCircle className="spin" size={16} />} Tôi đã chuyển khoản phần của mình
-      </button>
-    </Modal>
-  );
+  const qr = state.data?.me?.hostVietqrUrl;
+  return <Modal title={host ? 'Quản lý đội' : 'Đội của tôi'} onClose={onClose}>
+    <div className="ops form-stack">
+      <strong>{lobby.facilityName} · {roomStates[lobby.status]} · {money(lobby.shareAmountPerPerson)}/người</strong>
+      {state.loading ? <Loading /> : state.error ? <ErrorState message={state.error} retry={state.reload}/> :
+        state.data?.roster.map(m => {
+          const self = m.userId === user.userId;
+          const approved = m.joinStatus === 'APPROVED';
+          const pending = m.joinStatus === 'PENDING_APPROVAL';
+          const captain = m.roleInLobby === 'HOST';
+          const refund = !captain && (closed || !approved);
+          const base = root + '/members/' + m.userId + '/';
+          const button = (label, path, question, method) => <button type="button" className="button compact secondary"
+            disabled={busy} onClick={() => act(path, method, undefined, question)}>{label}</button>;
+          return <div className="panel form-stack" key={m.userId}>
+            <strong>{m.profile?.fullName || (self ? 'Bạn' : 'Thành viên')}{captain ? ' · Chủ kèo' : ' · ' + joins[m.joinStatus]}</strong>
+            {m.profile && <small>{LEVELS[m.profile.skillLevel] || 'Chưa cập nhật trình độ'} · Uy tín {m.profile.reliabilityScore}/100</small>}
+            {!captain && m.paymentStatus && Number(lobby.shareAmountPerPerson) > 0 &&
+              (approved || m.paymentStatus !== 'UNPAID') && <span>{payments[m.paymentStatus]}{refund && m.paymentStatus === 'PAID' && ' · Cần hoàn tiền'}</span>}
+            <div className="inline-actions">
+              {host && active && pending && <>
+                {lobby.status === 'OPEN' && button('Duyệt', base + 'approval?decision=APPROVED')}
+                {button('Từ chối', base + 'approval?decision=REJECTED')}
+              </>}
+              {host && m.paymentStatus === 'REPORTED_PAID' && button('Đã nhận tiền', base + 'confirm-paid', 'Bạn đã kiểm tra và nhận đủ tiền góp?')}
+              {active && self && approved && qr && /^https:\/\//i.test(qr) && <>
+                <a className="button secondary compact" href={qr} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/> Mở VietQR</a>
+                {button('Đã chuyển tiền', root + '/report-paid', 'Bạn đã chuyển khoản cho chủ kèo?', 'POST')}
+              </>}
+              {!captain && active && ((self && pending) || approved && (host || self)) &&
+                button(self ? 'Rời kèo' : 'Mời ra', base + 'leave', 'Xác nhận rời đội? Tiền đã góp cần được hoàn trực tiếp.')}
+              {refund && host && m.paymentStatus === 'PAID' && button('Đã chuyển hoàn', base + 'refund', 'Bạn đã chuyển trả đủ tiền cho người chơi qua ngân hàng?')}
+              {refund && self && m.paymentStatus === 'REFUND_SENT' && button('Đã nhận lại tiền', base + 'received', 'Bạn đã nhận đủ khoản hoàn?')}
+            </div>
+            {lobby.status === 'COMPLETED' && approved && !self && (m.reviewed ? <small>Đã đánh giá</small> :
+              <form className="form-stack" onSubmit={event => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                const isNoShow = form.has('absent');
+                act('/reviews/post-match', 'POST', { bookingId:lobby.bookingId, lobbyId:lobby.id,
+                  anonymousPlayerReviews:[{targetUserId:m.userId, votedSkillLevel:form.get('level'), isNoShow}] },
+                  isNoShow ? 'Báo vắng sẽ ảnh hưởng đến điểm uy tín. Xác nhận người này đã vắng mặt?' : undefined);
+              }}>
+                <label>Trình độ<select name="level" required defaultValue="">
+                  <option value="" disabled>Chọn trình độ</option>
+                  {Object.entries(LEVELS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                </select></label>
+                <span><input id={'absent-'+m.userId} type="checkbox" name="absent"/> <label style={{display:'inline'}} htmlFor={'absent-'+m.userId}>Vắng mặt</label></span>
+                <button className="button compact primary" disabled={busy}>Đánh giá ẩn danh</button>
+              </form>)}
+          </div>;
+        })}
+      {!isDemo && host && active && <button className="button secondary" disabled={busy} onClick={() => act(root + '/close', 'PUT', undefined,
+        'Giải tán đội và giữ nguyên lịch đặt sân? Bạn phải hoàn lại tiền đã nhận cho từng người.')}>Giải tán đội, giữ lịch sân</button>}
+      <small>Tiền góp và hoàn tiền do hai bên tự chuyển qua ngân hàng. Xác nhận tại đây chỉ ghi nhận trạng thái.</small>
+    </div>
+  </Modal>;
 }

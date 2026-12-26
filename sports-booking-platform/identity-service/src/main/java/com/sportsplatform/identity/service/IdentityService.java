@@ -92,6 +92,8 @@ public class IdentityService {
         profileData.put("bankAccountNo", user.getBankAccountNo());
         profileData.put("vietqrImageUrl", user.getVietqrImageUrl());
         profileData.put("sportProfiles", sports);
+        profileData.put("history", reliabilityLogRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .map(log -> Map.of("delta", log.getChangeAmount(), "reason", log.getReason(), "date", log.getCreatedAt())).toList());
         return profileData;
     }
 
@@ -131,15 +133,26 @@ public class IdentityService {
         if (bookingId != null && reliabilityLogRepository.existsByUserIdAndReasonAndReferenceBookingId(userId, reason, bookingId)) return;
 
         int newScore = Math.max(0, Math.min(100, user.getReliabilityScore() + delta));
+        int applied = newScore - user.getReliabilityScore();
         user.setReliabilityScore(newScore);
         userRepository.save(user);
 
         ReliabilityLog log = ReliabilityLog.builder()
                 .user(user)
-                .changeAmount(delta)
+                .changeAmount(applied)
                 .reason(reason)
                 .referenceBookingId(bookingId)
                 .build();
         reliabilityLogRepository.save(log);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<com.sportsplatform.common.dto.PlayerCard> cards(java.util.List<UUID> ids,
+            com.sportsplatform.common.enums.SportTypeEnum sportType) {
+        if (ids.size() > 100) throw new IllegalArgumentException("Tối đa 100 hồ sơ mỗi lần");
+        var levels = sportProfileRepository.findByUserIdInAndSportType(ids, sportType).stream()
+                .collect(java.util.stream.Collectors.toMap(p -> p.getUser().getId(), p -> p.getSkillLevel()));
+        return userRepository.findAllById(ids).stream().map(u -> new com.sportsplatform.common.dto.PlayerCard(
+                u.getId(), u.getFullName(), levels.get(u.getId()), u.getReliabilityScore())).toList();
     }
 }

@@ -91,4 +91,40 @@ class MatchmakingServiceTest {
             .isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(identity, reviews);
     }
+
+    @Test void leavingFullLobbyReopensItAndRequiresTwoPartyRefund() {
+        lobby.setStatus("FULL");
+        lobby.setCurrentRecruits(2);
+        var member = LobbyMember.builder().joinStatus("APPROVED").roleInLobby("MEMBER").paymentStatus("PAID").build();
+        when(lobbies.findLockedById(lobbyId)).thenReturn(Optional.of(lobby));
+        when(members.findByLobbyIdAndUserId(lobbyId, player)).thenReturn(Optional.of(member));
+        assertThatThrownBy(() -> service.changeMember(host, lobbyId, player, "refund")).isInstanceOf(IllegalStateException.class);
+        service.changeMember(player, lobbyId, player, "leave");
+        assertThat(lobby.getStatus()).isEqualTo("OPEN");
+        assertThat(lobby.getCurrentRecruits()).isOne();
+        assertThatThrownBy(() -> service.changeMember(player, lobbyId, player, "leave")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.changeMember(player, lobbyId, player, "refund")).isInstanceOf(RuntimeException.class);
+        service.changeMember(host, lobbyId, player, "refund");
+        assertThatThrownBy(() -> service.changeMember(host, lobbyId, player, "received")).isInstanceOf(RuntimeException.class);
+        service.changeMember(player, lobbyId, player, "received");
+        assertThat(member.getPaymentStatus()).isEqualTo("REFUNDED");
+    }
+
+    @Test void qrIsPrivateAndRevokedOnClosure() throws Exception {
+        lobby.setHostVietqrUrl("https://example.org/private");
+        lobby.setShareAmountPerPerson(java.math.BigDecimal.TEN);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        assertThat(json.writeValueAsString(lobby)).doesNotContain("private");
+        var member = LobbyMember.builder().lobby(lobby).joinStatus("PENDING_APPROVAL").build();
+        when(members.findByLobbyIdAndUserId(lobbyId, player)).thenReturn(Optional.of(member));
+        when(lobbies.findLockedById(lobbyId)).thenReturn(Optional.of(lobby));
+        assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isNull();
+        member.setJoinStatus("APPROVED");
+        assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isEqualTo(lobby.getHostVietqrUrl());
+        service.close(host, lobbyId);
+        assertThat(lobby.getStatus()).isEqualTo("CLOSED");
+        member.setHostVietqrUrl(null);
+        assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isNull();
+        verifyNoInteractions(bookings);
+    }
 }
