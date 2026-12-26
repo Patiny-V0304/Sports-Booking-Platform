@@ -24,4 +24,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         """)
     org.springframework.data.domain.Page<User> search(@org.springframework.data.repository.query.Param("q") String q,
             org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByEmailIgnoreCase(String email);
 }

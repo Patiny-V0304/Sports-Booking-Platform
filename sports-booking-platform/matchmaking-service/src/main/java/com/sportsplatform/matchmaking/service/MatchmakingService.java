@@ -107,7 +107,23 @@ public class MatchmakingService {
                 .isAfter(now)).toList();
     }
 
-    public List<TeamLobby> getMyLobbies(UUID userId) { return teamLobbyRepository.findMyLobbies(userId); }
+    @Transactional(readOnly = true)
+    public List<TeamLobby> getMyLobbies(UUID userId) {
+        var lobbies = teamLobbyRepository.findMyLobbies(userId);
+        var index = lobbies.stream().collect(java.util.stream.Collectors.toMap(TeamLobby::getId, l -> l));
+        for (var m : lobbyMemberRepository.findByUserId(userId)) {
+            var lobby = index.get(m.getLobby().getId());
+            if (lobby != null) {
+                lobby.setMyJoinStatus(m.getJoinStatus());
+                lobby.setMyPaymentStatus(m.getPaymentStatus());
+            }
+        }
+        for (var pending : lobbyMemberRepository.pendingFor(userId)) {
+            var lobby = index.get(pending.getLobbyId());
+            if (lobby != null && isActive(lobby)) lobby.setPendingApplicants(pending.getTotal());
+        }
+        return lobbies;
+    }
 
     @Transactional(readOnly = true)
     public LobbyMember getMyMembership(UUID userId, UUID lobbyId) {

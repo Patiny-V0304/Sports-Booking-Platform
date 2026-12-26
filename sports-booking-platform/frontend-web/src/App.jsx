@@ -31,6 +31,7 @@ import Explorer from './pages/Explorer';
 import { FacilityPage, BookingsPage } from './pages/BookingPages';
 import Community from './pages/Community';
 import { PaymentModal } from './components/PaymentUI';
+import Recovery from './components/Recovery';
 import PaymentReminders from './components/PaymentReminders';
 import SupportChat from './components/SupportChat';
 import CheckInPage from './pages/CheckInPage';
@@ -390,6 +391,7 @@ export default function App() {
 
 export function AuthModal({ onClose, registerOwner = false }) {
   const { login, notify } = useApp();
+  const [recover, setRecover] = useState(false);
   const [register, setRegister] = useState(registerOwner);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -409,6 +411,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
     }
   }
 
+  if (recover) return <Recovery onClose={onClose} back={() => setRecover(false)}/>;
   return (
     <Modal title={register ? 'Tạo tài khoản Sân Nhà' : 'Đăng nhập Sân Nhà'} onClose={onClose}>
       <p className="modal-description">{registerOwner
@@ -486,6 +489,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
             {busy ? <LoaderCircle className="spin" size={18} /> : null}
             {register ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
+          {!register && <button type="button" disabled={busy} className="text-button" onClick={() => {setError(''); setRecover(true);}}>Quên mật khẩu?</button>}
           <p className="auth-switch">
             {register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
             <button type="button" onClick={() => { setRegister(!register); setError(''); }}>

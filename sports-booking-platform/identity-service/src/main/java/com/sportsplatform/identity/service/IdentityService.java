@@ -184,6 +184,7 @@ public class IdentityService {
             throw new IllegalArgumentException("Không thể thay đổi trạng thái quản trị viên");
         if (!status.equals(user.getStatus())) {
             user.setStatus(status);
+            user.invalidateReset();
             user.setSessionVersion(user.getSessionVersion() + 1);
         }
         return Account.of(user);

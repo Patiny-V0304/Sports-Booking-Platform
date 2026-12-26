@@ -81,7 +81,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     private boolean isPublic(String path, HttpMethod method) {
         if (HttpMethod.OPTIONS.equals(method)) return true;
-        if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register").contains(path);
+        if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register",
+                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").contains(path);
         return HttpMethod.GET.equals(method) && (path.equals("/api/v1/payments/config") || path.equals("/api/v1/facilities/nearby")
                 || path.matches("/api/v1/facilities/[0-9a-fA-F-]{36}(/slots|/reviews)?")
                 || path.equals("/api/v1/lobbies"));

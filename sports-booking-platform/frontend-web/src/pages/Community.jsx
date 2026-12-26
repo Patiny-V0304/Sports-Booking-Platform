@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   UsersRound,
   ChevronRight,
@@ -20,7 +20,9 @@ import { useLoad, Loading, ErrorState, EmptyState, SportIcon, Modal } from '../c
 
 export default function Community() {
   const { user, openAuth, notify, refresh, version } = useApp();
-  const [tab, setTab] = useState('open');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'mine' ? 'mine' : 'open';
+  const setTab = value => setParams(value === 'mine' ? {tab:'mine'} : {});
   const [sport, setSport] = useState('');
   const [busy, setBusy] = useState('');
   const [creating, setCreating] = useState(false);

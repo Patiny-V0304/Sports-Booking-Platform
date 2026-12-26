@@ -73,4 +73,8 @@ public class TeamLobby {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Transient private String myJoinStatus;
+    @Transient private String myPaymentStatus;
+    @Transient private Long pendingApplicants;
 }
