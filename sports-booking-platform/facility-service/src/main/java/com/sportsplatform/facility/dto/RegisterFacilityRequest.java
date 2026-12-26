@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 public record RegisterFacilityRequest(
         @NotBlank(message = "Tên cụm sân không được để trống")
-        String name,
+        @jakarta.validation.constraints.Size(max=150) String name,
         @NotBlank(message = "Địa chỉ không được để trống")
         String address,
         @NotNull(message = "Vĩ độ (latitude) không được để trống")

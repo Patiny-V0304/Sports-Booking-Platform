@@ -179,4 +179,25 @@ public class BookingController {
 
     @GetMapping("/internal/bookings/{id}")
     public Booking getBookingInternal(@PathVariable UUID id) { return bookingService.getBookingById(id); }
+
+    public record Preview(@jakarta.validation.constraints.NotNull UUID slotId,
+                          @jakarta.validation.constraints.Size(max=30) String voucherCode) {}
+
+    @PostMapping("/bookings/quote")
+    public ApiResponse<Map<String, java.math.BigDecimal>> quote(@Valid @RequestBody Preview request) {
+        return ApiResponse.success("Giá sau ưu đãi", bookingService.previewPrice(request.slotId(), request.voucherCode()));
+    }
+
+    @GetMapping("/vouchers")
+    public ApiResponse<List<Voucher>> vouchers(@RequestHeader("X-User-Id") UUID actor,
+            @RequestHeader("X-User-Role") String role, @RequestParam(required=false) UUID facilityId) {
+        return ApiResponse.success("Danh sách mã", bookingService.vouchers(actor, role, facilityId));
+    }
+
+    @PutMapping("/vouchers/{id}/disable")
+    public ApiResponse<Void> disableVoucher(@RequestHeader("X-User-Id") UUID actor,
+            @RequestHeader("X-User-Role") String role, @PathVariable UUID id) {
+        bookingService.disableVoucher(actor, role, id);
+        return ApiResponse.success("Đã dừng mã", null);
+    }
 }

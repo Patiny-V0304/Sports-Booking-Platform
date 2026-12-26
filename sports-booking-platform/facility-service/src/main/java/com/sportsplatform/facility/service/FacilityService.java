@@ -88,50 +88,127 @@ public class FacilityService {
 
     @Transactional
     public Court createCourtAndSlots(UUID managerId, UUID facilityId, CreateCourtWithSlotsRequest req) {
-        Facility facility = facilityRepository.findById(facilityId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
-
-        AccessPolicy.requireOwner(managerId, facility.getManagerId());
+        Facility facility = managed(managerId, facilityId);
         if (!"ACTIVE".equals(facility.getStatus())) {
             throw new IllegalStateException("Cụm sân chưa được Admin phê duyệt (ACTIVE)");
         }
 
+        checkName(facilityId, null, req.courtName());
         Court court = Court.builder()
                 .facility(facility)
-                .courtName(req.courtName())
+                .courtName(req.courtName().strip())
                 .sportType(req.sportType())
                 .status("ACTIVE")
                 .build();
         courtRepository.save(court);
 
-        List<CreateCourtWithSlotsRequest.SlotItem> input = req.slots();
-        for (int i = 0; i < input.size(); i++) {
-            var item = input.get(i);
-            if (!item.endTime().isAfter(item.startTime())
-                    || !LocalDateTime.of(item.playDate(), item.startTime()).isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
-                throw new IllegalArgumentException("Khung giờ phải ở tương lai và giờ kết thúc phải sau giờ bắt đầu");
-            }
-            for (int j = 0; j < i; j++) {
-                var other = input.get(j);
-                if (item.playDate().equals(other.playDate()) && item.startTime().isBefore(other.endTime())
-                        && other.startTime().isBefore(item.endTime())) {
-                    throw new IllegalArgumentException("Các khung giờ của một sân không được chồng lấn");
-                }
-            }
-        }
-        List<CourtSlot> slots = new ArrayList<>();
-        for (CreateCourtWithSlotsRequest.SlotItem item : req.slots()) {
-            slots.add(CourtSlot.builder()
-                    .court(court)
-                    .playDate(item.playDate())
-                    .startTime(item.startTime())
-                    .endTime(item.endTime())
-                    .price(item.price())
-                    .status("AVAILABLE")
-                    .build());
-        }
-        courtSlotRepository.saveAll(slots);
+        addSlots(court, req.slots());
         return court;
+    }
+
+    private Facility managed(UUID actor, UUID id) {
+        Facility facility = facilityRepository.findLockedById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy cụm sân"));
+        AccessPolicy.requireOwner(actor, facility.getManagerId());
+        return facility;
+    }
+
+    private void checkName(UUID facility, UUID except, String name) {
+        if (courtRepository.findByFacilityId(facility).stream()
+                .anyMatch(c -> !c.getId().equals(except) && c.getCourtName().equalsIgnoreCase(name.strip()))) {
+            throw new IllegalArgumentException("Tên sân đã có trong cụm sân này");
+        }
+    }
+
+    @Transactional
+    public void updateFacility(UUID actor, UUID id, RegisterFacilityRequest req) {
+        Facility f = managed(actor, id);
+        f.setName(req.name().strip());
+        f.setAddress(req.address().strip());
+        f.setLatitude(req.latitude());
+        f.setLongitude(req.longitude());
+        f.setIsOutdoor(req.isOutdoor());
+        if (!req.businessLicenseUrl().equals(f.getBusinessLicenseUrl()) && "ACTIVE".equals(f.getStatus())) {
+            throw new IllegalArgumentException("Không thể thay giấy phép của cụm sân đã được duyệt");
+        }
+        f.setBusinessLicenseUrl(req.businessLicenseUrl());
+        if ("REJECTED".equals(f.getStatus())) f.setStatus("PENDING_APPROVAL");
+    }
+
+    @Transactional(readOnly = true)
+    public List<Court> courts(UUID actor, UUID facility) {
+        AccessPolicy.requireOwner(actor, getFacility(facility).getManagerId());
+        return courtRepository.findByFacilityId(facility);
+    }
+
+    private Court managedCourt(UUID actor, UUID facility, UUID id) {
+        // Serialize calendar edits for this facility, including overlap checks.
+        if (!"ACTIVE".equals(managed(actor, facility).getStatus())) {
+            throw new IllegalStateException("Cụm sân chưa được duyệt");
+        }
+        return courtRepository.findById(id).filter(c -> facility.equals(c.getFacility().getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy sân trong cụm"));
+    }
+
+    @Transactional
+    public void renameCourt(UUID actor, UUID facility, UUID id, String name) {
+        Court court = managedCourt(actor, facility, id);
+        checkName(facility, id, name);
+        court.setCourtName(name.strip());
+    }
+
+    @Transactional
+    public void extendCalendar(UUID actor, UUID facility, UUID id, List<CreateCourtWithSlotsRequest.SlotItem> input) {
+        addSlots(managedCourt(actor, facility, id), input);
+    }
+
+    private void addSlots(Court court, List<CreateCourtWithSlotsRequest.SlotItem> input) {
+        if (input.isEmpty()) throw new IllegalArgumentException("Hãy chọn ít nhất một ca");
+        var now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        List<CourtSlot> added = new ArrayList<>();
+        for (var item : input) {
+            if (!item.endTime().isAfter(item.startTime()) ||
+                    !LocalDateTime.of(item.playDate(), item.startTime()).isAfter(now)) {
+                throw new IllegalArgumentException("Ca phải ở tương lai, giờ kết thúc sau giờ bắt đầu");
+            }
+            checkPrice(item.price());
+            added.add(CourtSlot.builder().court(court).playDate(item.playDate()).startTime(item.startTime())
+                    .endTime(item.endTime()).price(item.price()).status("AVAILABLE").build());
+        }
+        var dates = added.stream().map(CourtSlot::getPlayDate).sorted().toList();
+        var all = new ArrayList<>(courtSlotRepository.findByCourtIdAndPlayDateBetween(court.getId(), dates.getFirst(), dates.getLast()));
+        all.addAll(added);
+        all.sort(java.util.Comparator.comparing(CourtSlot::getPlayDate).thenComparing(CourtSlot::getStartTime));
+        for (int i = 1; i < all.size(); i++) {
+            CourtSlot a = all.get(i - 1), b = all.get(i);
+            if (a.getPlayDate().equals(b.getPlayDate()) && b.getStartTime().isBefore(a.getEndTime())) {
+                throw new IllegalArgumentException("Ca trùng lịch " + b.getPlayDate() + " lúc " + b.getStartTime());
+            }
+        }
+        courtSlotRepository.saveAll(added);
+    }
+
+    private static void checkPrice(BigDecimal price) {
+        if (price.compareTo(BigDecimal.valueOf(40000)) < 0 || price.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Đơn giá phải là số nguyên từ 40.000 đồng");
+        }
+    }
+
+    @Transactional
+    public void editSlot(UUID actor, UUID facility, UUID court, UUID id, BigDecimal price, boolean maintenance) {
+        managedCourt(actor, facility, court);
+        CourtSlot slot = courtSlotRepository.findLockedById(id)
+                .filter(s -> court.equals(s.getCourt().getId()))
+                .orElseThrow(() -> new IllegalArgumentException("Ca không thuộc sân đã chọn"));
+        if (!java.util.Set.of("AVAILABLE", "MAINTENANCE").contains(slot.getStatus())
+                || slot.getCurrentBookingId() != null || slot.getReservationId() != null
+                || !LocalDateTime.of(slot.getPlayDate(), slot.getStartTime())
+                    .isAfter(LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")))) {
+            throw new IllegalStateException("Không thể sửa ca đã bắt đầu, đang giữ hoặc đã đặt");
+        }
+        checkPrice(price);
+        slot.setPrice(price);
+        slot.setStatus(maintenance ? "MAINTENANCE" : "AVAILABLE");
     }
 
     @Transactional(readOnly = true)

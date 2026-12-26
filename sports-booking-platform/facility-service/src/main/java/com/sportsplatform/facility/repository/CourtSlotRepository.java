@@ -12,4 +12,6 @@ public interface CourtSlotRepository extends JpaRepository<CourtSlot, UUID> {
     @org.springframework.data.jpa.repository.Query("select s from CourtSlot s where s.id = :id")
     java.util.Optional<CourtSlot> findLockedById(@org.springframework.data.repository.query.Param("id") UUID id);
     List<CourtSlot> findByCourt_Facility_IdAndPlayDateOrderByStartTimeAsc(UUID facilityId, LocalDate playDate);
+
+    List<CourtSlot> findByCourtIdAndPlayDateBetween(UUID courtId, LocalDate from, LocalDate to);
 }

@@ -474,4 +474,27 @@ class BookingFlowTest {
         assertThatThrownBy(() -> bank.review(manager, "ADMIN", second, review)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(bookings.findById(b.getId()).orElseThrow().getDepositPaid()).isEqualByComparingTo("0");
     }
+
+    @Test void quoteMatchesBookingAndDoesNotConsumeVoucher() {
+        var voucher = service.createVoucher(manager, "FACILITY_MANAGER", new CreateVoucherRequest(
+                "EARLY", "FACILITY", facilityId, 20, new BigDecimal("15000"), LocalDateTime.now().plusDays(3), 1));
+        var quote = service.previewPrice(slotId, "early");
+        assertThat(quote.get("total")).isEqualByComparingTo("105000");
+        assertThat(quote.get("remainingAmount")).isEqualByComparingTo("65000");
+        assertThat(bookings.count()).isZero();
+        assertThat(service.vouchers(manager, "FACILITY_MANAGER", facilityId).getFirst().getUsedCount()).isZero();
+        var b = request("EARLY");
+        assertThat(b.getRemainingAmount()).isEqualByComparingTo(quote.get("remainingAmount"));
+        service.disableVoucher(manager, "FACILITY_MANAGER", voucher.getId());
+        assertThatThrownBy(() -> service.previewPrice(slotId, "EARLY")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.confirmRequest(manager, "FACILITY_MANAGER", b.getId())).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void platformDiscountIsCappedAndOnlyAdminCanStopIt() {
+        var voucher = service.createVoucher(manager, "ADMIN", new CreateVoucherRequest(
+                "ALL", "PLATFORM", null, 50, new BigDecimal("90000"), LocalDateTime.now().plusDays(3), 1));
+        assertThat(service.previewPrice(slotId, "ALL").get("discount")).isEqualByComparingTo("12000");
+        assertThatThrownBy(() -> service.disableVoucher(manager, "FACILITY_MANAGER", voucher.getId()))
+            .isInstanceOf(AccessDeniedException.class);
+    }
 }

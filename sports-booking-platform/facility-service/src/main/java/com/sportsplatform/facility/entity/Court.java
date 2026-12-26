@@ -21,6 +21,7 @@ public class Court {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "facility_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Facility facility;
 
     @Column(name = "court_name", length = 50, nullable = false)

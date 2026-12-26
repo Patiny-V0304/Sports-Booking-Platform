@@ -1,3 +1,5 @@
+import { buildCalendar } from '../api/calendar';
+import { CalendarPanel, Vouchers } from '../components/CalendarPanel';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -210,6 +212,7 @@ export function ProfilePage() {
 export function ManagementPage() {
   const { user, openAuth, login, version, refresh, notify } = useApp();
   const [selected, setSelected] = useState('');
+  const [extension, setExtension] = useState(null);
   const [modal, setModal] = useState('');
   const [busy, setBusy] = useState('');
   const [bookingAction, setBookingAction] = useState(null);
@@ -378,6 +381,9 @@ export function ManagementPage() {
               </div>
             </div>
 
+            {!isDemo && current && <button className="text-button" onClick={() => setModal('edit')}>Sửa thông tin cụm sân</button>}
+            {!isDemo && current?.status === 'ACTIVE' && <CalendarPanel key={facilityId} facilityId={facilityId}
+              onExtend={court => { setExtension(court); setModal('extend'); }}/>}
             <div className="stat-grid">
               <div className="stat-card">
                 <span><CalendarDays size={18} /> Tổng vé đặt sân</span>
@@ -513,6 +519,8 @@ export function ManagementPage() {
           </>
         )}
 
+        {!isDemo && facilityId && <Vouchers facilityId={facilityId} onCreate={() => setModal('voucher')}/>}
+        {!isDemo && user.role === 'ADMIN' && <Vouchers onCreate={() => setModal('platform')}/>}
         <OwnerWalletPanel />
         {user.role === 'ADMIN' && <BankReviewPanel />}
 
@@ -561,18 +569,22 @@ export function ManagementPage() {
           </section>
         )}
 
-        {modal && <OwnerForm type={modal} facilityId={facilityId} onClose={() => setModal('')} />}
+        {modal && <OwnerForm type={modal} facilityId={facilityId} current={current} court={extension} onClose={() => setModal('')} />}
         {bookingAction && <OwnerBookingAction {...bookingAction} onClose={() => setBookingAction(null)} />}
       </div>
     </div>
   );
 }
 
-function OwnerForm({ type, facilityId, onClose }) {
+function OwnerForm({ type, facilityId, onClose, current, court }) {
   const { refresh, notify } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const initial = type === 'edit' ? current : null;
   const titles = {
+    edit: 'Cập nhật cụm sân',
+    extend: 'Thêm lịch · ' + court?.courtName,
+    platform: 'Phát hành mã toàn sàn',
     facility: 'Đăng ký cụm sân đối tác mới',
     court: 'Mở thêm sân con & khung giờ',
     voucher: 'Phát hành mã ưu đãi cụm sân',
@@ -584,9 +596,9 @@ function OwnerForm({ type, facilityId, onClose }) {
     setError('');
     const v = Object.fromEntries(new FormData(e.currentTarget));
     try {
-      if (type === 'facility') {
-        await request('/facilities/register', {
-          method: 'POST',
+      if (type === 'facility' || initial) {
+        await request(initial ? '/facilities/'+facilityId : '/facilities/register', {
+          method: initial ? 'PUT' : 'POST',
           body: JSON.stringify({
             ...v,
             latitude: Number(v.latitude),
@@ -595,39 +607,25 @@ function OwnerForm({ type, facilityId, onClose }) {
           }),
         });
       }
-      if (type === 'voucher') {
+      if (type === 'voucher' || type === 'platform') {
         await request('/vouchers', {
           method: 'POST',
           body: JSON.stringify({
             ...v,
-            issuerType: 'FACILITY',
-            facilityId,
+            issuerType: type === 'platform' ? 'PLATFORM' : 'FACILITY',
+            facilityId: type === 'platform' ? null : facilityId,
             discountPercent: Number(v.discountPercent),
             maxDiscountAmount: Number(v.maxDiscountAmount),
             usageLimit: Number(v.usageLimit),
           }),
         });
       }
-      if (type === 'court') {
-        const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-        const start = minutes(v.startTime);
-        const end = minutes(v.endTime);
-        if (end - start < 60) throw new Error('Giờ đóng cửa phải sau giờ mở ít nhất 60 phút.');
-        const format = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-        const slots = [];
-        for (let d = 0; d < Number(v.days); d++) {
-          for (let m = start; m + 60 <= end; m += 60) {
-            slots.push({
-              playDate: addDays(v.playDate, d),
-              startTime: format(m),
-              endTime: format(m + 60),
-              price: Number(v.price),
-            });
-          }
-        }
-        await request(`/facilities/${facilityId}/courts`, {
+      if (type === 'court' || type === 'extend') {
+        const slots = buildCalendar(v);
+        const append = type === 'extend';
+        await request('/facilities/'+facilityId+'/courts'+(append ? '/'+court.id+'/slots' : ''), {
           method: 'POST',
-          body: JSON.stringify({ courtName: v.courtName, sportType: v.sportType, slots }),
+          body: JSON.stringify(append ? { slots } : { courtName: v.courtName, sportType: v.sportType, slots }),
         });
       }
       refresh();
@@ -643,32 +641,32 @@ function OwnerForm({ type, facilityId, onClose }) {
   return (
     <Modal title={titles[type]} onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
-        {type === 'facility' && (
+        {(type === 'facility' || initial) && (
           <>
             <label>
               Tên cụm sân
-              <input name="name" required maxLength={150} placeholder="Ví dụ: CLB Cầu Lông & Pickleball Phú Thọ" />
+              <input name="name" defaultValue={initial?.name} required maxLength={150} placeholder="Ví dụ: CLB Cầu Lông & Pickleball Phú Thọ" />
             </label>
             <label>
               Địa chỉ chi tiết
-              <input name="address" required placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" />
+              <input name="address" defaultValue={initial?.address} required placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố" />
             </label>
             <div className="form-row">
               <label>
                 Vĩ độ
-                <input type="number" name="latitude" min="-90" max="90" step="any" required defaultValue="10.8018" />
+                <input type="number" name="latitude" min="-90" max="90" step="any" required defaultValue={initial?.latitude ?? 10.8018} />
               </label>
               <label>
                 Kinh độ
-                <input type="number" name="longitude" min="-180" max="180" step="any" required defaultValue="106.7144" />
+                <input type="number" name="longitude" min="-180" max="180" step="any" required defaultValue={initial?.longitude ?? 106.7144} />
               </label>
             </div>
             <label>
               Link giấy phép kinh doanh (HTTPS)
-              <input type="url" name="businessLicenseUrl" required pattern="https://.*" placeholder="https://..." />
+              <input type="url" name="businessLicenseUrl" defaultValue={initial?.businessLicenseUrl} readOnly={initial?.status === "ACTIVE"} required pattern="https://.*" placeholder="https://..." />
             </label>
             <label className="check-label">
-              <input name="isOutdoor" type="checkbox" />
+              <input name="isOutdoor" defaultChecked={initial?.isOutdoor} type="checkbox" />
               <span><strong>Cụm sân ngoài trời</strong></span>
             </label>
             <p className="notice">Cụm sân sẽ mở nhận lịch sau khi quản trị viên xác thực hồ sơ.</p>
@@ -689,6 +687,10 @@ function OwnerForm({ type, facilityId, onClose }) {
                 ))}
               </select>
             </label>
+          </>
+        )}
+        {(type === 'court' || type === 'extend') && (
+          <>
             <div className="form-row">
               <label>
                 Ngày bắt đầu mở lịch
@@ -696,7 +698,7 @@ function OwnerForm({ type, facilityId, onClose }) {
               </label>
               <label>
                 Số ngày tạo liên tiếp
-                <input name="days" type="number" min="1" max="14" required defaultValue="7" />
+                <input name="days" type="number" min="1" max="31" required defaultValue="7" />
               </label>
             </div>
             <div className="form-row">
@@ -711,13 +713,22 @@ function OwnerForm({ type, facilityId, onClose }) {
             </div>
             <label>
               Đơn giá mỗi ca 60 phút (đ)
-              <input name="price" type="number" min="1000" step="1000" required defaultValue="120000" />
+              <input name="price" type="number" min="40000" step="1000" required defaultValue="120000" />
             </label>
-            <p className="muted small">Hệ thống tự động chia thành các ca 60 phút trong khung giờ hoạt động.</p>
+            <div className="form-row">
+              <label>Lặp lịch<select name="repeat"><option value="all">Mỗi ngày</option><option value="weekday">Thứ hai đến thứ sáu</option><option value="weekend">Cuối tuần</option></select></label>
+              <label>Giá cuối tuần (đ)<input name="weekendPrice" type="number" min="40000" placeholder="Theo giá thường"/></label>
+            </div>
+            <label>Giá cao điểm (đ)<input name="peakPrice" type="number" min="40000" placeholder="Theo giá của ngày"/></label>
+            <div className="form-row">
+              <label>Cao điểm từ<input type="time" name="peakFrom" defaultValue="17:00"/></label>
+              <label>Đến trước<input type="time" name="peakTo" defaultValue="21:00"/></label>
+            </div>
+            <p className="muted small">Giá cao điểm ưu tiên theo giờ bắt đầu ca, kể cả cuối tuần. Nếu một ca trùng lịch, cả đợt sẽ không được lưu.</p>
           </>
         )}
 
-        {type === 'voucher' && (
+        {(type === 'voucher' || type === 'platform') && (
           <>
             <label>
               Mã ưu đãi
@@ -726,11 +737,11 @@ function OwnerForm({ type, facilityId, onClose }) {
             <div className="form-row">
               <label>
                 Mức giảm (%)
-                <input name="discountPercent" type="number" min="1" max="100" defaultValue="10" required />
+                <input name="discountPercent" type="number" min="1" max={type === "platform" ? 10 : 100} defaultValue="10" required />
               </label>
               <label>
                 Giảm tối đa (đ)
-                <input name="maxDiscountAmount" type="number" min="0" step="1000" defaultValue="20000" required />
+                <input name="maxDiscountAmount" type="number" min="1000" step="1000" defaultValue="20000" required />
               </label>
             </div>
             <label>

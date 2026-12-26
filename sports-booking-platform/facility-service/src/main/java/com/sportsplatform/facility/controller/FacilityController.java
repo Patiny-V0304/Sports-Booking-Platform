@@ -135,4 +135,43 @@ public class FacilityController {
         facilityService.addFacilityReview(id, request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
+
+    @PutMapping("/facilities/{id}")
+    public ApiResponse<Void> update(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @Valid @RequestBody RegisterFacilityRequest request) {
+        facilityService.updateFacility(actor, id, request);
+        return ApiResponse.success("Đã lưu cụm sân", null);
+    }
+
+    @GetMapping("/facilities/{id}/courts")
+    public ApiResponse<List<Court>> courts(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        return ApiResponse.success("Các sân con", facilityService.courts(actor, id));
+    }
+
+    public record Rename(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=50) String name) {}
+    public record Schedule(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=1500)
+            List<@jakarta.validation.constraints.NotNull @Valid CreateCourtWithSlotsRequest.SlotItem> slots) {}
+    public record Rate(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Digits(integer=10, fraction=0)
+                       java.math.BigDecimal price, @jakarta.validation.constraints.NotNull Boolean maintenance) {}
+
+    @PutMapping("/facilities/{id}/courts/{court}")
+    public ApiResponse<Void> rename(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @PathVariable UUID court, @Valid @RequestBody Rename request) {
+        facilityService.renameCourt(actor, id, court, request.name());
+        return ApiResponse.success("Đã đổi tên sân", null);
+    }
+
+    @PostMapping("/facilities/{id}/courts/{court}/slots")
+    public ApiResponse<Void> extend(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @PathVariable UUID court, @Valid @RequestBody Schedule request) {
+        facilityService.extendCalendar(actor, id, court, request.slots());
+        return ApiResponse.success("Đã bổ sung lịch", null);
+    }
+
+    @PutMapping("/facilities/{id}/courts/{court}/slots/{slot}")
+    public ApiResponse<Void> edit(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id, @PathVariable UUID court,
+                                 @PathVariable UUID slot, @Valid @RequestBody Rate request) {
+        facilityService.editSlot(actor, id, court, slot, request.price(), request.maintenance());
+        return ApiResponse.success("Đã cập nhật ca", null);
+    }
 }

@@ -41,39 +41,17 @@ public class BookingService {
                 req.slotId(), bookerId, BookingStatus.REQUESTED, now().minusMinutes(Booking.REQUEST_MINUTES))) {
             throw new IllegalStateException("Bạn đã gửi yêu cầu cho ca này. Hãy xem trong Lịch đặt.");
         }
+        Quote quote = calculate(slot, req.voucherCode());
         BigDecimal price = slot.price();
-        BigDecimal facilityDiscount = BigDecimal.ZERO, platformDiscount = BigDecimal.ZERO;
-        Voucher voucher = null;
-        if (req.voucherCode() != null && !req.voucherCode().isBlank()) {
-            voucher = voucherRepository.findByCodeIgnoreCase(req.voucherCode().trim())
-                    .orElseThrow(() -> new IllegalArgumentException("Mã giảm giá không tồn tại"));
-            LocalDateTime now = now();
-            if (voucher.getValidFrom().isAfter(now) || !voucher.getValidTo().isAfter(now)
-                    || voucher.getUsedCount() >= voucher.getUsageLimit()) {
-                throw new IllegalArgumentException("Mã giảm giá chưa có hiệu lực, đã hết hạn hoặc hết lượt");
-            }
-            if ("FACILITY".equals(voucher.getIssuerType()) && !slot.facilityId().equals(voucher.getFacilityId())) {
-                throw new IllegalArgumentException("Mã giảm giá không áp dụng cho cụm sân này");
-            }
-            BigDecimal discount = price.multiply(BigDecimal.valueOf(voucher.getDiscountPercent()))
-                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).min(voucher.getMaxDiscountAmount()).min(price);
-            if ("FACILITY".equals(voucher.getIssuerType())) facilityDiscount = discount;
-            else platformDiscount = discount.min(price.multiply(FEE_RATE).setScale(2, RoundingMode.HALF_UP));
-        }
-        BigDecimal finalPrice = price.subtract(facilityDiscount).subtract(platformDiscount).max(BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP);
-        BigDecimal deposit = new BigDecimal("40000");
-        if (finalPrice.compareTo(deposit) < 0) throw new IllegalArgumentException("Giá sân sau ưu đãi phải từ 40.000đ để áp dụng cọc cố định");
-        BigDecimal fee = price.subtract(facilityDiscount).multiply(FEE_RATE).setScale(2, RoundingMode.HALF_UP)
-                .subtract(platformDiscount).max(BigDecimal.ZERO);
         Booking booking = Booking.builder()
                 .bookingCode("BK-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT))
                 .bookerId(bookerId).facilityId(slot.facilityId()).courtId(slot.courtId()).slotId(req.slotId())
                 .contactName(req.contactName()).contactPhone(req.contactPhone()).note(req.note())
                 .facilityName(slot.facilityName()).courtName(slot.courtName())
-                .sportType(slot.sportType()).voucher(voucher).playDate(slot.playDate())
+                .sportType(slot.sportType()).voucher(quote.voucher()).playDate(slot.playDate())
                 .startTime(slot.startTime()).endTime(slot.endTime()).hasMatchmaking(req.hasMatchmaking())
-                .courtPrice(price).facilityDiscount(facilityDiscount).platformDiscount(platformDiscount)
-                .depositAmount(deposit).remainingAmount(finalPrice.subtract(deposit)).platformFee(fee)
+                .courtPrice(price).facilityDiscount(quote.facilityDiscount()).platformDiscount(quote.platformDiscount())
+                .depositAmount(quote.deposit()).remainingAmount(quote.remaining()).platformFee(quote.fee())
                 .netOwnerDepositRev(BigDecimal.ZERO).qrCheckinToken("QR-" + UUID.randomUUID())
                 .rescheduleCount(0).status(BookingStatus.REQUESTED).build();
         bookingRepository.saveAndFlush(booking);
@@ -433,5 +411,66 @@ public class BookingService {
     private void publish(String key, String type, Booking booking, BigDecimal amount, String message) {
         eventPublisher.publishBookingEvent(key, new BookingEventPayload(type, booking.getId(), booking.getBookingCode(),
                 booking.getBookerId(), amount, message));
+    }
+
+    private record Quote(Voucher voucher, BigDecimal facilityDiscount, BigDecimal platformDiscount,
+                         BigDecimal deposit, BigDecimal remaining, BigDecimal fee) {}
+
+    private Quote calculate(SlotLockResponse slot, String code) {
+        BigDecimal price = slot.price();
+        BigDecimal facilityDiscount = BigDecimal.ZERO, platformDiscount = BigDecimal.ZERO;
+        Voucher voucher = null;
+        if (code != null && !code.isBlank()) {
+            voucher = voucherRepository.findByCodeIgnoreCase(code.trim())
+                    .orElseThrow(() -> new IllegalArgumentException("Mã giảm giá không tồn tại"));
+            LocalDateTime now = now();
+            if (voucher.getValidFrom().isAfter(now) || !voucher.getValidTo().isAfter(now)
+                    || voucher.getUsedCount() >= voucher.getUsageLimit()) {
+                throw new IllegalArgumentException("Mã giảm giá chưa có hiệu lực, đã hết hạn hoặc hết lượt");
+            }
+            if ("FACILITY".equals(voucher.getIssuerType()) && !slot.facilityId().equals(voucher.getFacilityId())) {
+                throw new IllegalArgumentException("Mã giảm giá không áp dụng cho cụm sân này");
+            }
+            BigDecimal discount = price.multiply(BigDecimal.valueOf(voucher.getDiscountPercent()))
+                    .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP).min(voucher.getMaxDiscountAmount()).min(price);
+            if ("FACILITY".equals(voucher.getIssuerType())) facilityDiscount = discount;
+            else platformDiscount = discount.min(price.multiply(FEE_RATE).setScale(2, RoundingMode.HALF_UP));
+        }
+        BigDecimal finalPrice = price.subtract(facilityDiscount).subtract(platformDiscount).max(BigDecimal.ZERO).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal deposit = new BigDecimal("40000");
+        if (finalPrice.compareTo(deposit) < 0) throw new IllegalArgumentException("Giá sân sau ưu đãi phải từ 40.000đ để áp dụng cọc cố định");
+        BigDecimal fee = price.subtract(facilityDiscount).multiply(FEE_RATE).setScale(2, RoundingMode.HALF_UP)
+                .subtract(platformDiscount).max(BigDecimal.ZERO);
+        return new Quote(voucher, facilityDiscount, platformDiscount, deposit, finalPrice.subtract(deposit), fee);
+    }
+
+    @Transactional
+    public Map<String, BigDecimal> previewPrice(UUID slotId, String code) {
+        var slot = facilityClient.getSlot(slotId);
+        Quote quote = calculate(slot, code);
+        var total = quote.deposit().add(quote.remaining());
+        return Map.of("courtPrice", slot.price(), "discount", slot.price().subtract(total),
+                "total", total, "depositAmount", quote.deposit(), "remainingAmount", quote.remaining());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Voucher> vouchers(UUID actor, String role, UUID facilityId) {
+        AccessPolicy.requireManager(role);
+        if (facilityId == null) {
+            if (!"ADMIN".equals(role)) throw new AccessDeniedException("Hãy chọn cụm sân");
+            return voucherRepository.findByIssuerTypeOrderByValidToDesc("PLATFORM");
+        }
+        requireFacilityManager(actor, role, facilityId);
+        return voucherRepository.findByFacilityIdOrderByValidToDesc(facilityId);
+    }
+
+    @Transactional
+    public void disableVoucher(UUID actor, String role, UUID id) {
+        AccessPolicy.requireManager(role);
+        var voucher = voucherRepository.findLockedById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy mã"));
+        if ("FACILITY".equals(voucher.getIssuerType())) requireFacilityManager(actor, role, voucher.getFacilityId());
+        else if (!"ADMIN".equals(role)) throw new AccessDeniedException("Chỉ quản trị viên được dừng mã toàn sàn");
+        if (voucher.getValidTo().isAfter(now())) voucher.setValidTo(now());
     }
 }

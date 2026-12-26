@@ -49,7 +49,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
         boolean managerRoute = path.equals("/api/v1/facilities/register")
                 || path.equals("/api/v1/facilities/mine")
-                || (HttpMethod.POST.equals(method) && path.matches("/api/v1/facilities/[^/]+/courts"))
+                || (HttpMethod.PUT.equals(method) && path.startsWith("/api/v1/facilities/"))
+                || path.matches("/api/v1/facilities/[^/]+/courts(/.*)?")
+                || path.startsWith("/api/v1/vouchers/")
                 || path.equals("/api/v1/vouchers") || path.equals("/api/v1/bookings/owner-revenue")
                 || path.equals("/api/v1/bookings/owner")
                 || path.equals("/api/v1/bookings/verify-qr")

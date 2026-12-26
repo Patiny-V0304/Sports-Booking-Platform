@@ -29,7 +29,7 @@ import { readVenueUrl, venueUrl } from '../api/venue-url';
 import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
 import { bookingAmounts } from '../api/payment-state.js';
 import { checkInUrl } from '../api/check-in.js';
-import { api, enrichFacility, isDemo } from '../api/client';
+import { api, enrichFacility, isDemo, request } from '../api/client';
 import {
   SPORTS,
   STATUS,
@@ -146,6 +146,18 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   }
 
   const selected = slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
+  const [offer, setOffer] = useState(null);
+  const code = voucher.trim();
+  const quoteKey = JSON.stringify([selected?.slotId, selected?.price, code, user?.userId]);
+  const quote = offer?.key === quoteKey ? offer : null;
+  async function preview() {
+    if (!user) return openAuth();
+    setBusy(true);
+    try {
+      const price = await request('/bookings/quote', { method:'POST', body:JSON.stringify({ slotId:selected.slotId, voucherCode:code }) });
+      setOffer({ ...price, key:quoteKey });
+    } catch (err) { setOffer(null); notify(err.message,true); } finally { setBusy(false); }
+  }
   const courts = [...new Set(slots.map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
   const courtSlots = slots.filter(s => !activeCourt || s.courtName === activeCourt);
@@ -162,6 +174,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   async function book() {
     if (!user) return openAuth();
     if (!selected || schedule.refreshError || busy) return;
+    if (!rescheduleId && code && !quote) return notify('Kiểm tra mã ưu đãi trước khi gửi yêu cầu.',true);
     setBusy(true);
     try {
       if (rescheduleId) {
@@ -190,7 +203,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
     } catch (e) {
       notify(e.message, true);
       schedule.reload();
-      setSlotId(null);
+      setOffer(null);
     } finally {
       setBusy(false);
     }
@@ -460,6 +473,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                                 ? 'Đang giữ chỗ'
                                 : s.status === 'BOOKED'
                                 ? 'Đã kín'
+                                : s.status === 'MAINTENANCE' ? 'Bảo trì'
                                 : s.status === 'UNAVAILABLE'
                                 ? 'Đã qua giờ'
                                 : money(s.price)}
@@ -591,13 +605,17 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
               </div>
               {selected && !rescheduleId && (
                 <>
+                  {quote && <>
+                    <div className="summary-kv-row"><span>Ưu đãi</span><strong>−{money(quote.discount)}</strong></div>
+                    <div className="summary-kv-row"><span>Sau giảm</span><strong>{money(quote.total)}</strong></div>
+                  </>}
                   <div className="summary-kv-row">
                     <span>Cọc sau xác nhận</span>
                     <strong className="mono" style={{ color: 'var(--cobalt)' }}>{money(40000)}</strong>
                   </div>
                   <div className="summary-kv-row">
                     <span>Trả tại sân (VietQR)</span>
-                    <strong className="mono">{money(Math.max(0, selected.price - 40000))}</strong>
+                    <strong className="mono">{money(quote?.remainingAmount ?? Math.max(0, selected.price - 40000))}</strong>
                   </div>
                 </>
               )}
@@ -641,7 +659,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                     placeholder="Ví dụ: Thuê thêm vợt / bóng..."
                   />
                 </label>
-                <label className="micro-field" htmlFor="booking-voucher">
+                {!isDemo && <><label className="micro-field" htmlFor="booking-voucher">
                   <span className="micro-label">Mã ưu đãi (nếu có)</span>
                   <input
                     id="booking-voucher"
@@ -653,6 +671,9 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                   />
                 </label>
 
+                {code && <button type="button" className="button secondary compact" onClick={preview} disabled={!selected || busy}>
+                  {quote ? 'Đã giảm ' + money(quote.discount) + ' · Kiểm tra lại' : 'Kiểm tra mã ưu đãi'}
+                </button>}</>}
                 <label className="check-label matchmaking-box">
                   <input
                     name="hasMatchmaking"
@@ -691,7 +712,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
             </p>
             {voucher && (
               <p className="small muted" style={{ textAlign: 'center', marginTop: 6, marginBottom: 0 }}>
-                Mã ưu đãi được áp dụng khi tạo vé; mức giảm hiển thị tại bước đối soát.
+                Mã được kiểm tra lại khi chủ sân xác nhận.
               </p>
             )}
           </aside>
