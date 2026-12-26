@@ -15,7 +15,6 @@ import java.util.*;
 @RequiredArgsConstructor
 public class BookingController {
     private final BookingService bookingService;
-    private final MomoPaymentService momo;
     private final OwnerWalletService wallet;
     private final BankTransferService bank;
     @GetMapping("/payments/config")
@@ -36,12 +35,6 @@ public class BookingController {
     @GetMapping("/bookings/{id}")
     public ApiResponse<Booking> myBooking(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
         return ApiResponse.success("Thông tin đặt sân", bookingService.getMyBooking(userId, id));
-    }
-
-    @PostMapping("/payments/momo/ipn")
-    public ResponseEntity<Void> momoNotification(@Valid @RequestBody MomoNotification request) {
-        momo.notify(request);
-        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/bookings/{id}/confirm")

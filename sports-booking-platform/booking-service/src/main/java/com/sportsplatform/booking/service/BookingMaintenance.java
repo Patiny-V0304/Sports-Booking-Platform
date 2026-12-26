@@ -18,8 +18,6 @@ public class BookingMaintenance {
     private final BookingOutboxRepository outbox;
     private final BookingService service;
     private final RabbitTemplate rabbit;
-    private final MomoPaymentService momo;
-    private final PaymentTransactionRepository payments;
 
     @Scheduled(fixedDelay = 30000, initialDelay = 30000)
     public void expireReservations() {
@@ -29,14 +27,6 @@ public class BookingMaintenance {
         for (var booking : bookings.findByStatusAndDepositDeadlineBefore(BookingStatus.PENDING, now)) {
             try { service.expirePendingBooking(booking.getId()); }
             catch (RuntimeException ex) { log.warn("Cannot expire booking {}; will retry", booking.getId(), ex); }
-        }
-    }
-
-    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
-    public void refundPayments() {
-        for (var refund : payments.findTop20ByTransactionTypeAndGatewayNameAndStatusInOrderByCreatedAtAsc("REFUND", "MOMO", java.util.List.of("PENDING", "PROCESSING"))) {
-            try { momo.processRefund(refund.getId()); }
-            catch (RuntimeException ex) { log.warn("Refund {} pending reconciliation", refund.getId()); }
         }
     }
 

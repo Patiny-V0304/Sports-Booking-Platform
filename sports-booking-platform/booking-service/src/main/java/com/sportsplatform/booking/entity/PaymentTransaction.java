@@ -26,14 +26,13 @@ public class PaymentTransaction {
     private Booking booking;
 
     @Column(name = "transaction_type", length = 20, nullable = false)
-    private String transactionType; // DEPOSIT_PAYMENT | REFUND
+    private String transactionType; // DEPOSIT_PAYMENT | BALANCE_PAYMENT | REFUND
 
     @Column(name = "gateway_name", length = 20, nullable = false)
-    private String gatewayName; // VNPAY | MOMO
+    private String gatewayName;
 
     @Column(name = "gateway_txn_ref", length = 100, unique = true, nullable = false)
     private String gatewayTxnRef;
-    private Long originalTransId;
     @Builder.Default private boolean applied = false;
     @Column(unique = true) private UUID sourcePaymentId;
     @Column(unique = true) private String settlementReference;

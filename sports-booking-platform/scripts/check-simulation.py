@@ -1,6 +1,6 @@
 """Seed and verify ONLY the isolated environment started by start-simulation.ps1.
 
-No MoMo requests are made. Schedule changes apply only to bookings created by this check.
+Schedule changes apply only to bookings created by this check.
 """
 from pathlib import Path
 from datetime import datetime, timedelta, timezone

@@ -12,8 +12,8 @@
 | Giao tiếp nội bộ | Mỗi service kiểm tra X-Internal-Key; Gateway và Feign tự gắn khóa. Client không được tự giả X-User-Id để gọi trực tiếp service. |
 | Phân quyền đơn | Kiểm tra người đặt khi đọc, thanh toán, hủy, đổi lịch; kiểm tra chủ sở hữu cụm sân khi check-in, hoàn tất, ghi vắng mặt, tạo voucher và đọc doanh thu. |
 | Giữ chỗ | Khóa hàng DB cùng Redis TTL, mã reservation riêng, thời hạn 5 phút và kiểm tra reservation khi xác nhận/giải phóng. Request cũ không thể giải phóng giữ chỗ mới. |
-| Thanh toán | Kiểm tra HMAC callback và số tiền; xử lý lại cùng giao dịch không ghi tiền hai lần; chặn thanh toán quá hạn; bỏ URL VNPay giả. Mô phỏng phải được bật rõ ràng. |
-| Hoàn tiền | Ghi yêu cầu hoàn tiền ở PENDING; không báo hoàn tiền thực tế thành công khi chưa có tích hợp nhà cung cấp. Người chơi không được tự chọn lý do thời tiết để nhận hoàn cọc 100%. |
+| Thanh toán | Ghi nhận báo chuyển của người chơi, đối chiếu số tiền và mã giao dịch khi quản trị viên duyệt VietQR. Khoản đến muộn được ghi chờ hoàn. |
+| Hoàn tiền | Ghi PENDING khi phát sinh khoản hoàn. Quản trị viên chuyển tiền và nhập mã giao dịch để ghi nhận SUCCESS. |
 | Voucher | Kiểm tra ngày bắt đầu/kết thúc, khóa khi dùng lượt, trả lượt khi đơn chưa trả tiền hết hạn, giới hạn khuyến mãi sàn vào phần phí sàn và ngăn chủ sân tạo voucher toàn sàn. |
 | Lịch sân | Chặn đặt giờ đã qua, sân chưa hoạt động, giờ ngược/chồng lấn, giá âm và DTO lồng không hợp lệ. Đổi lịch phải cùng cụm sân, môn và giá. |
 | Ghép kèo | Khóa phòng khi duyệt để tránh vượt số người; chặn thao tác trên phòng đóng/trận đã bắt đầu; không cho hạ PAID xuống REPORTED_PAID. |
@@ -24,7 +24,7 @@
 
 ## Phạm vi kiểm chứng
 
-Kết quả cuối: **42 kiểm thử backend đạt**, không có failure/error; các service đóng gói thành JAR thành công. Frontend có **14 kiểm thử logic đạt**, kiểm tra render 7 route và build production thành công.
+Kết quả đợt rà soát ngày 02/12/2026: **42 kiểm thử backend đạt**, không có failure/error; các service đóng gói thành JAR thành công. Frontend có **14 kiểm thử logic đạt**, kiểm tra render 7 route và build production thành công.
 
 - Unit test cho Gateway, Identity, chữ ký thanh toán và Matchmaking.
 - Kiểm tra khởi động Gateway với WebFlux và các service servlet với H2.
@@ -32,9 +32,11 @@ Kết quả cuối: **42 kiểm thử backend đạt**, không có failure/error
 - Kiểm thử tích hợp Booking với H2 và client liên dịch vụ được mock: tạo đơn, xác nhận lại giao dịch, hủy, hết hạn và bảo mật API.
 - Docker Engine chưa chạy trên máy lúc rà soát. Chưa xác minh trực tiếp PostgreSQL/PostGIS, Redis, RabbitMQ hoặc luồng xuyên 5 service với hạ tầng thật.
 
+Khi cập nhật luồng VietQR ngày 26/12/2026, `mvn clean package` chạy thành công 75 kiểm thử backend. Cả 47 kiểm thử frontend và bản build Vite đều đạt. Kiểm thử xác minh số tiền, báo chuyển lặp, đối soát trễ và hoàn tiền dùng dữ liệu thử.
+
 ## Giới hạn còn lại trước khi triển khai thật
 
-- Chưa có adapter merchant VNPay/MoMo, đối soát giao dịch đến trễ và hoàn tiền thật. HMAC hiện tại là hợp đồng callback của ứng dụng, không phải chữ ký chuẩn của VNPay/MoMo. `PAYMENT_SIMULATION_ENABLED=false` theo mặc định; profile `prod` luôn tắt mô phỏng và chưa hỗ trợ tạo đơn thanh toán thật.
+- VietQR yêu cầu quản trị viên đối chiếu sao kê trước khi duyệt tiền vào hoặc xác nhận đã hoàn. Trước khi triển khai, cần kiểm tra tài khoản nhận, tắt chế độ mô phỏng và đối soát các khoản đang chờ.
 - Giao dịch HTTP giữa nhiều service không phải distributed transaction. Đã thêm kiểm tra reservation, bù giải phóng khi rollback và idempotency ở các điểm chính; lỗi mạng/tiến trình chết giữa hai lần ghi ở các service vẫn cần đối soát/saga cho môi trường sản xuất.
 - Outbox cung cấp gửi lại, có thể gửi trùng; consumer phải tiếp tục giữ tính idempotent. Chưa có kiểm thử RabbitMQ thật hoặc chính sách lưu trữ/dọn outbox dài hạn.
 - Profile local dùng `ddl-auto=update`. Profile prod dùng `validate`; cần chuẩn bị migration/schema, backfill dữ liệu cũ có reservation/name/sport còn null và kiểm thử trên PostgreSQL trước khi chuyển profile.

@@ -46,19 +46,19 @@ DB local dùng tài khoản `postgres`, mật khẩu `password123`; Compose ch�
 
 ### Đặt sân, thanh toán VietQR và số dư chủ sân
 
-Khách gửi yêu cầu miễn phí kèm thông tin liên hệ. Chủ sân gọi xác nhận, sau đó giữ sân 5 phút chờ cọc cố định **40.000đ**. Khách quét VietQR và báo đã chuyển; admin đối soát để xác nhận cọc. Sau check-in, khách thanh toán phần còn lại qua VietQR và admin duyệt tương tự. Lượt chơi hoàn tất được quyết toán **90% cho chủ sân, 10% cho admin**.
+Khách gửi yêu cầu miễn phí kèm thông tin liên hệ. Chủ sân gọi xác nhận, sau đó giữ sân 5 phút chờ cọc cố định **40.000đ**. Khách quét VietQR và báo đã chuyển. Hạn đối soát cọc là 15 phút tính từ lần báo đầu. Admin kiểm tra sao kê rồi xác nhận cọc. Sau check-in, khách thanh toán phần còn lại qua VietQR và admin duyệt tương tự. Lượt chơi hoàn tất được quyết toán **90% cho chủ sân, 10% cho admin**.
 
 Khách hủy trước ít nhất **2 tiếng** hoặc chủ sân hủy: hoàn đủ cọc. Khách hủy muộn/vắng mặt: cọc chia **20.000đ cho chủ sân, 20.000đ cho admin**. Chủ sân yêu cầu rút số dư, admin chuyển tiền thật rồi ghi mã giao dịch.
 
-Cấu hình ngân hàng theo [booking-service/bank.env.example](booking-service/bank.env.example); hướng dẫn vận hành: [docs/vietqr-manual.txt](docs/vietqr-manual.txt). QR được tạo offline, không cần tài khoản MoMo Business hay khóa dịch vụ thanh toán.
+Cấu hình ngân hàng theo [booking-service/bank.env.example](booking-service/bank.env.example); hướng dẫn vận hành: [docs/vietqr-manual.txt](docs/vietqr-manual.txt). Backend tạo nội dung VietQR, giao diện hiển thị mã để người chơi quét bằng ứng dụng ngân hàng.
 
 Môi trường đồ án dùng profile simulation và DB riêng. Giao diện thể hiện rõ dữ liệu mô phỏng. Dù mô phỏng, người chơi vẫn báo đã chuyển và admin duyệt qua UI; chưa nhận tiền thì chưa cập nhật đã thanh toán. Mã giao dịch SIM... chỉ dành cho demo.
 
-DB cũ cần chạy [migration thanh toán](init-db/migrations/20261206-booking-payments.sql) sau khi sao lưu, trước khi chạy `prod`. Sau migration trên, chạy thêm [migration VietQR](init-db/migrations/20261207-vietqr-manual.sql). Dữ liệu tiền thật lịch sử cần đối soát riêng; không tự đưa giao dịch mô phỏng vào số dư rút tiền.
+DB cũ cần chạy [migration thanh toán](init-db/migrations/20261206-booking-payments.sql) sau khi sao lưu, trước khi chạy `prod`. Sau đó chạy [migration VietQR](init-db/migrations/20261207-vietqr-manual.sql) và [migration giữ ca](init-db/migrations/20261217-booking-slots.sql). Mỗi migration chỉ áp dụng một lần. Dữ liệu tiền thật lịch sử cần đối soát riêng; không tự đưa giao dịch mô phỏng vào số dư rút tiền.
 
 ### Tài khoản và dữ liệu
 
-Để thử thanh toán khi chưa có khóa MoMo, dùng môi trường riêng: `./scripts/start-simulation.ps1 -Build` (chỉ cần `-Build` khi JAR thiếu/cũ), rồi `python scripts/check-simulation.py --seed-only`. Script dùng DB/Redis/RabbitMQ riêng ở cổng 15432/16379/15673 và profile `simulation`; frontend vẫn mở ở `http://127.0.0.1:5173`. Dùng các tài khoản mẫu bên dưới. Để dừng: `./scripts/stop-simulation.ps1`; dữ liệu thử được giữ lại. Kiểm tra xuyên API bằng `python scripts/check-simulation.py` sẽ tạo thêm giao dịch và số dư **mô phỏng**, đồng thời điều chỉnh giờ của các đơn kiểm thử để không phải chờ hết trận. Các yêu cầu hoàn cọc có thể được admin duyệt bằng mã SIM... trong môi trường demo, không chuyển tiền thật.
+Để thử thanh toán VietQR và đối soát thủ công, dùng môi trường riêng: `./scripts/start-simulation.ps1 -Build` (chỉ cần `-Build` khi JAR thiếu/cũ), rồi `python scripts/check-simulation.py --seed-only`. Script dùng DB/Redis/RabbitMQ riêng ở cổng 15432/16379/15673 và profile `simulation`; frontend vẫn mở ở `http://127.0.0.1:5173`. Dùng các tài khoản mẫu bên dưới. Để dừng: `./scripts/stop-simulation.ps1`; dữ liệu thử được giữ lại. Kiểm tra xuyên API bằng `python scripts/check-simulation.py` sẽ tạo thêm giao dịch và số dư **mô phỏng**, đồng thời điều chỉnh giờ của các đơn kiểm thử để không phải chờ hết trận. Các yêu cầu hoàn cọc có thể được admin duyệt bằng mã SIM... trong môi trường demo, không chuyển tiền thật.
 
 Xem [65 tài khoản thử](TAI_KHOAN_TEST.txt) và [12 cụm sân, vị trí, ảnh sơ đồ và bảng giá](docs/san-va-bang-gia.md). File [seed-test-accounts.sql](init-db/seed-test-accounts.sql) bổ sung tài khoản và hồ sơ thể thao còn thiếu, giữ nguyên thông tin đã có. Lệnh `--seed-only` tạo thêm lịch mô phỏng trong 30 ngày cho 72 sân con và bàn, trong đó có 36 sân tại Dĩ An, Bình Dương.
 

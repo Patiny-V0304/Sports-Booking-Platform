@@ -35,9 +35,6 @@ public class BookingService {
 
     @Transactional
     public Map<String, Object> createBooking(UUID bookerId, CreateBookingRequest req) {
-        if (req.paymentGateway() != null && !"MOMO".equals(req.paymentGateway())) {
-            throw new IllegalArgumentException("Cổng thanh toán không hợp lệ");
-        }
         slots.lock(req.slotId());
         SlotLockResponse slot = facilityClient.getSlot(req.slotId());
         if (bookingRepository.existsBySlotIdAndBookerIdAndStatusAndCreatedAtAfter(
@@ -405,7 +402,7 @@ public class BookingService {
         for (var payment : paymentTransactionRepository.findByBookingIdAndTransactionTypeAndStatus(booking.getId(), "DEPOSIT_PAYMENT", "SUCCESS")) {
             if (!payment.isApplied()) continue;
             paymentTransactionRepository.save(PaymentTransaction.builder().booking(booking).transactionType("REFUND")
-                    .gatewayName(payment.getGatewayName()).gatewayTxnRef("RF-" + UUID.randomUUID()).sourcePaymentId(payment.getId()).originalTransId(payment.getOriginalTransId())
+                    .gatewayName(payment.getGatewayName()).gatewayTxnRef("RF-" + UUID.randomUUID()).sourcePaymentId(payment.getId())
                     .amount(payment.getAmount()).status("PENDING").build());
         }
     }

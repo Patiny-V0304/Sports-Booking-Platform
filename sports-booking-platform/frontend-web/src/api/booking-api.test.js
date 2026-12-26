@@ -21,7 +21,7 @@ test('booking UI calls the live request, confirmation, checkout and check-in con
     calls.push({ url, method: options.method || 'GET', body: options.body && JSON.parse(options.body) });
     if (url === '/api/v1/bookings') return ok({ booking: current, paymentMode: 'AWAITING_OWNER' });
     if (url.endsWith('/confirm')) { current = { ...current, status: 'PENDING' }; return ok(current); }
-    if (url.endsWith('/payment')) return ok({ paymentMode: 'VIETQR_MANUAL', amount: current.status === 'PENDING' ? 40000 : 80000, payUrl: 'https://test-payment.momo.vn/checkout' });
+    if (url.endsWith('/payment')) return ok({ paymentMode: 'VIETQR_MANUAL', amount: current.status === 'PENDING' ? 40000 : 80000, orderId: 'order-1', qrCodeUrl: 'vietqr-payload' });
     if (url.includes('/verify-qr?')) { current = { ...current, status: 'CHECKED_IN' }; return ok(current); }
     return ok(current);
   });
@@ -29,9 +29,11 @@ test('booking UI calls the live request, confirmation, checkout and check-in con
   assert.equal((await api.createBooking(body)).booking.status, 'REQUESTED');
   await api.confirmBooking('booking-1');
   const checkout = await api.createPayment('booking-1');
+  assert.equal(checkout.paymentMode, 'VIETQR_MANUAL');
+  assert.equal(checkout.qrCodeUrl, 'vietqr-payload');
   assert.equal(checkout.amount, 40000);
   assert.equal((await api.booking('booking-1')).depositPaid, 0, 'Creating checkout never marks payment as paid');
-  current = { ...current, status: 'BOOKED', depositPaid: 40000 }; // Verified provider notification arrives at backend.
+  current = { ...current, status: 'BOOKED', depositPaid: 40000 }; // An admin has verified the bank transfer.
   assert.equal(paymentState(await api.booking('booking-1'), 'DEPOSIT'), 'PAID');
   await api.checkIn(' QR-token with spaces ');
   assert.equal((await api.createPayment('booking-1')).amount, 80000);

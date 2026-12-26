@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 
-/** Application callback contract; not a VNPay/MoMo provider adapter. */
+/** Signature verification for the application callback contract. */
 @Component
 public class PaymentSignatureVerifier {
     private final String secret;

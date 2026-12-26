@@ -53,7 +53,7 @@ Khởi động lại Vite sau khi đổi `.env`. Vite proxy `/api` đến Gatewa
 
 Với bản build production, cấu hình reverse proxy cùng origin cho `/api`, hoặc đặt `VITE_API_BASE_URL` là URL HTTPS của Gateway và cấu hình `FRONTEND_ORIGIN` bên backend. Reverse proxy phải fallback các route frontend về `index.html`.
 
-Backend dùng VietQR và admin đối soát thủ công. Cấu hình theo `../booking-service/bank.env.example` và `../docs/vietqr-manual.txt`. Không cần MoMo Business, payOS hay SePay. Giao diện tạo QR từ payload backend bằng thư viện có sẵn, không gửi số tài khoản đến API tạo ảnh ngoài.
+Backend dùng VietQR và admin đối soát thủ công. Cấu hình theo `../booking-service/bank.env.example` và `../docs/vietqr-manual.txt`. Giao diện tạo QR từ payload backend bằng thư viện có sẵn, không gửi số tài khoản đến API tạo ảnh ngoài.
 
 Luồng trên giao diện:
 
@@ -74,7 +74,7 @@ Mặc định đường dẫn QR dùng địa chỉ đang mở frontend. Khi th�
 
 Thông báo thanh toán nằm trong hệ thống ở biểu tượng chuông trên mọi trang sau đăng nhập và trong **Vé đặt sân**. Thông báo dành cho host/người đặt vé, cập nhật mỗi 10 giây và khi quay lại tab, còn sau tải lại trang và tự hết khi backend xác minh đã trả đủ. Không cần host ở sẵn trang lịch đặt; thông báo không gửi qua SMS, email hoặc push khi đóng website. Vé có số dư bằng 0 không hiện yêu cầu trả thêm.
 
-Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch mô phỏng với mã SIM...; không cần chuyển tiền thật. Người chơi không thể tự xác nhận đã thanh toán. Chế độ simulation có nhãn rõ trên thanh đầu trang và popup QR. Admin cũng có mục **Hoàn tiền cho khách** để ghi nhận khoản hoàn.
+Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch mô phỏng với mã SIM...; không cần chuyển tiền thật. Người chơi không thể tự xác nhận đã thanh toán. Hộp thoại VietQR trong môi trường mô phỏng nhắc người chơi không chuyển tiền thật. Admin cũng có mục **Hoàn tiền cho khách** để ghi nhận khoản hoàn.
 
 ## Dữ liệu và bảo mật
 

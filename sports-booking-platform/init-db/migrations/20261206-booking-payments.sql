@@ -14,14 +14,8 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS revenue_settled boolean DEFAULT fa
 ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
 ALTER TABLE bookings ADD CONSTRAINT bookings_status_check CHECK (status IN ('REQUESTED','PENDING','BOOKED','CHECKED_IN','COMPLETED','CANCELLED','EXPIRED','NO_SHOW'));
 UPDATE bookings SET deposit_deadline = created_at + interval '5 minutes' WHERE status = 'PENDING' AND deposit_deadline IS NULL;
-ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS original_trans_id bigint;
 ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS applied boolean DEFAULT false;
 ALTER TABLE payment_transactions ADD COLUMN IF NOT EXISTS source_payment_id uuid UNIQUE;
-CREATE TABLE IF NOT EXISTS momo_orders (
-    id varchar(255) PRIMARY KEY, booking_id uuid NOT NULL REFERENCES bookings(id), request_id varchar(255) NOT NULL UNIQUE,
-    purpose varchar(255) NOT NULL, amount numeric(38,2) NOT NULL, status varchar(255) NOT NULL,
-    trans_id bigint UNIQUE, pay_url varchar(2000), qr_code_url varchar(2000), created_at timestamp(6)
-);
 CREATE TABLE IF NOT EXISTS owner_accounts (
     id uuid PRIMARY KEY, available numeric(38,2) NOT NULL DEFAULT 0 CHECK (available >= 0),
     reserved numeric(38,2) NOT NULL DEFAULT 0 CHECK (reserved >= 0)
@@ -37,6 +31,5 @@ CREATE TABLE IF NOT EXISTS withdrawals (
     processed_by uuid, created_at timestamp(6), processed_at timestamp(6)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_deposit_deadline ON bookings(status, deposit_deadline);
-CREATE INDEX IF NOT EXISTS idx_momo_booking_purpose ON momo_orders(booking_id, purpose, status);
 CREATE INDEX IF NOT EXISTS idx_owner_entries ON owner_wallet_entries(owner_id, created_at);
 COMMIT;
