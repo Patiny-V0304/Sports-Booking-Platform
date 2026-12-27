@@ -22,6 +22,8 @@ import {
   ArrowRight,
   ExternalLink,
 } from 'lucide-react';
+import { demoUser } from '../api/demo';
+import { OWNER } from '../api/management';
 import { QrImage } from '../components/PaymentUI';
 import { FacilityReviews, ReviewModal, Stars } from '../components/FacilityReviews';
 import { findVenue, mapLinks } from '../api/venues';
@@ -29,7 +31,7 @@ import { readVenueUrl, venueUrl } from '../api/venue-url';
 import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
 import { bookingAmounts } from '../api/payment-state.js';
 import { checkInUrl } from '../api/check-in.js';
-import { api, enrichFacility, isDemo, request } from '../api/client';
+import { api, enrichFacility, isAndroid, isDemo, request } from '../api/client';
 import {
   SPORTS,
   STATUS,
@@ -170,6 +172,11 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const courtSlots = slots.filter(s => !activeCourt || s.courtName === activeCourt);
 
   async function shareLink() {
+    if (isAndroid) {
+      const text = [f.name, f.address, dateLabel(date, {year:'numeric'}), mapLinks(f).search].join('\n');
+      window.location.href = 'sannha://share?' + new URLSearchParams({text});
+      return;
+    }
     try {
       await navigator.clipboard.writeText(new URL(venueUrl(id, { date }), window.location.origin).href);
       notify('Đã sao chép đường dẫn cụm sân.');
@@ -739,7 +746,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 }
 
 export function BookingsPage() {
-  const { user, openAuth, openPayment, version, notify } = useApp();
+  const { user, openAuth, openPayment, version, notify, login } = useApp();
   const resource = useLoad(() => (user ? api.bookings() : []), [user?.userId, version], { pollInterval: user ? 10000 : 0 });
   const location = useLocation();
   const [tab, setTab] = useState(location.state?.tab === 'past' ? 'past' : 'upcoming');
@@ -862,8 +869,13 @@ export function BookingsPage() {
                   <small className="muted mono">Mã vé: {b.bookingCode}</small>
                   {['BOOKED', 'CHECKED_IN'].includes(b.status) && (
                     <div className="checkin-code">
-                      <QrImage value={checkInUrl(b.qrCheckinToken, import.meta.env.VITE_PUBLIC_WEB_URL || window.location.origin)} label="Mã QR check-in, xuất trình cho chủ sân" />
-                      <small>Chủ sân quét bằng camera điện thoại để mở trang xác nhận.</small>
+                      <QrImage value={isAndroid && !import.meta.env.VITE_PUBLIC_WEB_URL ? b.qrCheckinToken : checkInUrl(b.qrCheckinToken, import.meta.env.VITE_PUBLIC_WEB_URL || window.location.origin)} label="Mã QR check-in, xuất trình cho chủ sân" />
+                      <small>{isAndroid ? 'Xuất trình mã này để chủ sân kiểm tra vé.' : 'Chủ sân quét bằng camera điện thoại để mở trang xác nhận.'}</small>
+                      {isAndroid && <a className="button secondary compact" href={'sannha://calendar?' + new URLSearchParams({
+                        title: [isDemo ? '[Mẫu]' : '', b.facilityName, b.courtName].filter(Boolean).join(' '),
+                        start: Date.parse(b.playDate + 'T' + b.startTime + '+07:00'),
+                        end: Date.parse(b.playDate + 'T' + b.endTime + '+07:00'),
+                      })}><CalendarDays size={16}/> Thêm vào lịch máy</a>}
                       <span>Mã check-in: <code>{b.qrCheckinToken}</code></span>
                       <button
                         type="button"
@@ -916,6 +928,11 @@ export function BookingsPage() {
                         <Star size={16} /> Đánh giá sân
                       </button>
                     ))}
+                  {isAndroid && isDemo && b.status === 'REQUESTED' && (
+                    <Link className="button secondary compact"
+                      to={'/chu-san/dat-san?' + new URLSearchParams({san:b.facilityId, ngay:b.playDate})}
+                      onClick={() => login({...demoUser, role:OWNER})}>Xử lý với vai trò chủ sân mẫu</Link>
+                  )}
                   {b.status === 'PENDING' && (
                     <button type="button" className="button primary compact" onClick={() => openPayment(b)}>
                       Đặt cọc 40.000đ

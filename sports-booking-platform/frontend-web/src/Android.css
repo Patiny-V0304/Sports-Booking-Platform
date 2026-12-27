@@ -1,0 +1,105 @@
+.android {
+  --tab-height: calc(68px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  scroll-padding-block: 72px calc(var(--tab-height) + 12px);
+}
+.android body { font-family: system-ui, sans-serif; }
+.android .phone-app:has(.phone-tabs) { padding-bottom: var(--tab-height); }
+.android .main-nav { display:none; }
+.android .mobile-menu-btn { display:inline-grid; }
+.android .header-inner { min-height:62px; padding-inline:16px; }
+.android .mobile-menu-btn, .android .header-subtle-btn { min-width:40px; min-height:44px; }
+.android .mobile-drawer { padding:16px; }
+.phone-connection {
+  display:flex; align-items:center; gap:12px; padding:14px;
+  color:var(--primary-700); background:var(--primary-50); border-radius:16px;
+}
+.phone-connection small { display:block; margin-top:3px; color:var(--ink-soft); }
+.phone-tabs {
+  position:fixed; z-index:985; inset:auto 0 0; height:var(--tab-height);
+  padding:5px 3px calc(5px + env(safe-area-inset-bottom));
+  display:grid; grid-template-columns:repeat(5,1fr);
+  background:white; border-top:1px solid var(--line); box-shadow:0 -4px 20px #063e300b;
+}
+.phone-tabs a {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:3px;
+  color:var(--muted); font-size:.72rem; font-weight:600;
+}
+.phone-tabs span { display:grid; place-items:center; width:54px; height:30px; border-radius:30px; }
+.phone-tabs .current { color:var(--primary-600); font-weight:750; }
+.phone-tabs .current span { background:#d6f5e4; }
+.phone-tabs a:active span { background:var(--primary-100); }
+.android .support-launch {
+  position:static; color:var(--primary); background:var(--primary-50); box-shadow:none;
+  width:40px; height:40px; padding:0; flex-shrink:0;
+}
+.android .support-launch svg { color:var(--primary); }
+.android .support-launch span, .android .nav-actions > [aria-label="Quy chế đặt sân & hoàn cọc"] { display:none; }
+.android .mobile-drawer-footer .text-button { margin:0 auto 8px; }
+.android .phone-app:not(:has(.phone-tabs)) ~ .toast { bottom:16px; }
+.android .modal:not(.wide) { max-width:100%; }
+.android .site-header:has(dialog[open]) { backdrop-filter:none; }
+@media (max-width:760px) {
+  .android .booking-row { gap:14px; padding:16px; }
+  .android .booking-date { width:max-content; flex-direction:row; align-items:center; gap:8px; padding:5px 12px; border-radius:10px; }
+  .android .booking-date strong {font-size:1.05rem; margin:0; order:1;}
+  .android .booking-date span {order:2;}
+  .android .booking-row-heading { flex-wrap:wrap; gap:6px; }
+  .android .booking-sync { gap:4px; padding:8px 12px; }
+  .android .page-tabs { flex-wrap:nowrap; overflow:auto; width:100%; }
+  .android .page-tabs button { font-size:.78rem; padding:10px 9px; gap:4px; flex:1; justify-content:center; }
+  .android .page-banner .section-kicker {display:none;}
+  .android .page-banner h1 { margin:0; }
+  .android .page-banner-inner { gap:12px; }
+  .android .page-banner-inner p { font-size:.85rem; line-height:1.5; }
+}
+.android .toast { bottom:calc(var(--tab-height) + 12px); }
+.android .breadcrumb-trail { display:none; }
+.android .page-body { padding-block:18px 34px; }
+.android .page-banner { padding-block:20px; }
+.android .page-banner h1 { font-size:1.65rem; }
+.android .home-search { padding-top:6px; }
+.android .home-cover { min-height:212px; }
+.android .court-card { border-radius:20px; }
+.android .modal { max-height:92dvh; }
+.android .modal:not(.wide) { margin:auto auto 0; width:min(100%,560px); border-radius:24px 24px 0 0; }
+.android .modal-inner { padding-bottom:26px; }
+.android .section-band { padding-block:24px; }
+.android .button, .android .sport-chip { min-height:42px; }
+.android .filter-bar-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.android .filter-bar-grid select { padding-left:8px; font-size:.83rem; }
+.android .quick-search select { font-size:.8rem; }
+.android .brand-tagline { font-size:.65rem; }
+.android .quick-search .button { min-height:46px; }
+
+@media (max-height:480px) {
+  .android .site-header {position:static;}
+  .android .phone-tabs {height:54px; padding:0;}
+  .phone-tabs a {gap:0;}
+}
+@media (max-width:370px) {
+  .android .header-inner {padding-inline:10px;gap:3px;}
+  .android .header-inner .nav-actions {gap:2px;}
+  .android .nav-actions .button.login-btn {padding:6px 10px;}
+  .android .brand-title {font-size:1.21rem;}
+  .phone-tabs a {font-size:.66rem;}
+}
+@media (max-width:760px) {
+  .android .booking-ledger table, .android .booking-ledger tbody, .android .booking-ledger td {
+    display:block; width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere;
+  }
+  .android .booking-ledger thead {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  .android .booking-ledger tr {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:10px;
+    padding:14px 4px; border-bottom:1px solid var(--line);
+  }
+  .android .booking-ledger td { padding:0; border:0; }
+  .android .booking-ledger td:nth-child(4)::before { content:'Còn thu '; color:var(--muted); }
+  .android .booking-ledger .inline-actions { flex-direction:column; align-items:stretch; }
+  .android .booking-ledger .text-button { min-height:40px; }
+  .android .checkin-code { align-items:center; text-align:center; }
+  .android .checkin-code .payment-qr { width:min(180px,100%); height:auto; }
+}

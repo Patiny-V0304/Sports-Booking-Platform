@@ -4,4 +4,9 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './App.css';
 
+if (import.meta.env.MODE === 'android') {
+  document.documentElement.classList.add('android');
+  import('./Android.css');
+}
+
 createRoot(document.getElementById('root')).render(<React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>);

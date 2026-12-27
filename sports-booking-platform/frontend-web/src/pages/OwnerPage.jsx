@@ -4,8 +4,8 @@ import {
   ArrowRight, Building2, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Clock3,
   LayoutDashboard, LogOut, MapPin, Pencil, Plus, QrCode, TicketPercent, Wallet, UsersRound
 } from 'lucide-react';
-import { api, isDemo } from '../api/client';
-import { demoFacilities } from '../api/demo';
+import { api, isAndroid, isDemo } from '../api/client';
+import { demoFacilities, demoUser } from '../api/demo';
 import { bookingStatus, dateLabel, timeLabel, today, STATUS } from '../api/domain';
 import { venueUrl } from '../api/venue-url';
 import { useApp } from '../context';
@@ -30,7 +30,7 @@ const facilityStatus = {ACTIVE:'Đang hoạt động',PENDING_APPROVAL:'Chờ ph
 const base = tab => '/chu-san'+(tab ? '/'+tab : '');
 
 export default function OwnerPage() {
-  const {user,version,logout} = useApp();
+  const {user,version,logout,login} = useApp();
   const tab = useParams()['*'] || '';
   const [query,setQuery] = useSearchParams();
   const [dialog,setDialog] = useState(null);
@@ -81,9 +81,12 @@ export default function OwnerPage() {
         </div>
       </section>
       <nav className="owner-nav" aria-label="Điều hành sân">
-        {tabs.map(([key,title,Icon]) => <NavLink end key={key} to={url(key)}><Icon size={17}/>{title}</NavLink>)}
+        {tabs.filter(([key]) => !isAndroid || !isDemo || ['', 'dat-san', 'doanh-thu'].includes(key)).map(([key,title,Icon]) => <NavLink end key={key} to={url(key)}><Icon size={17}/>{title}</NavLink>)}
       </nav>
 
+      {isAndroid && isDemo && <Link className="button secondary full-width" to="/lich-dat" onClick={() => login(demoUser)}>
+        <CalendarDays size={17}/> Về vé của người chơi mẫu
+      </Link>}
       {isDemo && <p className="notice">Chế độ trải nghiệm sử dụng vé mẫu. Kết nối hệ thống thật để quản lý sân, ưu đãi và quyết toán.</p>}
       {tab === 'vi' ? <OwnerWalletPanel/> : facilities.loading ? <Loading/> : facilities.error ?
         <ErrorState message={facilities.error} retry={facilities.reload}/> : !current ?

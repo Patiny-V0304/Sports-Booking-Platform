@@ -46,7 +46,7 @@ export default function BookingLedger({bookings, rows, initialDay = '', initialS
           description={rows.length ? 'Hãy thử thay đổi bộ lọc.' : 'Yêu cầu của người chơi sẽ xuất hiện tại đây.'}
         />
       ) : (
-        <div className="table-scroll">
+        <div className="table-scroll booking-ledger">
           <table>
             <thead>
               <tr>

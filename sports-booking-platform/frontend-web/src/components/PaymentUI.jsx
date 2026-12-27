@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { api } from '../api/client';
+import { api, isDemo } from '../api/client';
 import { money, createdAtMillis } from '../api/domain';
 import { paymentState } from '../api/payment-state.js';
 import { useApp } from '../context';
@@ -88,7 +88,7 @@ export function PaymentModal({ booking, onClose }) {
       {!balance && <div><span>Còn lại tại sân qua VietQR</span><span>{money(current.remainingAmount)}</span></div>}</div>
     {state === 'CLOSED' && <p className="notice" role="status">Đơn đã hủy hoặc hết hạn. Nếu đã chuyển tiền, liên hệ admin để đối soát và hoàn tiền. Xem kết quả trong lịch đặt.</p>}
     {state === 'WAITING' && !checking && <p className="notice">Đơn chưa sẵn sàng thanh toán. Vui lòng chờ chủ sân xác nhận hoặc check-in tại sân.</p>}
-    {!payment && state === 'READY' && <button className="button primary full-width" disabled={busy || checking} onClick={start}>{busy ? 'Đang tạo mã…' : 'Hiển thị QR chuyển khoản'}</button>}
+    {!payment && state === 'READY' && <button className="button primary full-width" disabled={busy || checking} onClick={start}>{busy ? 'Đang xử lý…' : isDemo ? 'Tiếp tục với giao dịch mẫu' : 'Hiển thị QR chuyển khoản'}</button>}
     {showPayment && (payment.paymentMode === 'VIETQR_MANUAL' ? <>
       {payment.simulation && <p className="notice">Môi trường đồ án: không cần chuyển tiền thật. Đăng nhập admin để duyệt giao dịch demo.</p>}
       {payment.status !== 'REPORTED' && <QrImage value={payment.qrCodeUrl} label="VietQR chuyển khoản đúng số tiền và nội dung" />}

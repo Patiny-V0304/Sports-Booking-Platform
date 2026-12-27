@@ -22,10 +22,11 @@ import {
   UserRound,
   Home,
   Ticket,
+  Cable,
 } from 'lucide-react';
 import { AppContext, useApp } from './context';
 import { Brand, Modal, SportIcon, useLoad } from './components/ui';
-import { api, isDemo } from './api/client';
+import { api, isAndroid, isDemo } from './api/client';
 import { demoUser } from './api/demo';
 import Explorer from './pages/Explorer';
 import { FacilityPage, BookingsPage } from './pages/BookingPages';
@@ -119,7 +120,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4500);
+    const timer = setTimeout(() => setToast(null), isAndroid && !toast.error ? 2700 : 4500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -132,6 +133,22 @@ export default function App() {
     window.addEventListener('sannha-session-expired', expire);
     return () => window.removeEventListener('sannha-session-expired', expire);
   }, []);
+
+  useEffect(() => {
+    if (!isAndroid) return;
+    // Android dispatches Back to the top layer before leaving the current screen.
+    function back(event) {
+      const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+      if (dialog) dialog.dispatchEvent(new Event('cancel', {cancelable: true}));
+      else if (menuOpen) setMenuOpen(false);
+      else if (window.history.state?.idx > 0) navigate(-1);
+      else if (location.pathname !== '/') navigate('/', {replace: true});
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener('sannha-back', back);
+    return () => window.removeEventListener('sannha-back', back);
+  }, [menuOpen, navigate, location.pathname]);
 
   const value = {
     user,
@@ -150,6 +167,8 @@ export default function App() {
   const partnerHome = managementHome(user?.role);
   const showPartnerNav = isDemo || partnerHome;
   const workspace = !!partnerHome && managementArea(location.pathname) === user.role;
+  const support = !workspace && <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
+    role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />;
   const navItems = [
     { to: '/', label: 'Trang chủ', end: true, icon: Home },
     { to: '/tim-san', label: 'Tìm sân', icon: Search },
@@ -160,7 +179,7 @@ export default function App() {
 
   return (
     <AppContext.Provider value={value}>
-      <div className="app-shell">
+      <div className={isAndroid ? 'app-shell phone-app' : 'app-shell'}>
         <a className="skip-link" href="#main-content">Đến nội dung chính</a>
 
         {!workspace && <>
@@ -169,7 +188,7 @@ export default function App() {
             <div className="header-brand-group">
               <Brand />
               <span className="brand-tagline">
-                {isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
+                {isAndroid ? (isDemo ? 'Dữ liệu mẫu' : 'Máy chủ USB') : isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
               </span>
             </div>
 
@@ -184,6 +203,7 @@ export default function App() {
             </nav>
 
             <div className="nav-actions">
+              {isAndroid && support}
               {user && <PaymentReminders key={user.userId} />}
               <button
                 type="button"
@@ -195,7 +215,7 @@ export default function App() {
                 <CircleHelp size={21} />
               </button>
 
-              {user ? (
+              {user ? !isAndroid && (
                 <Link className="user-chip" to="/tai-khoan">
                   <span className="avatar">
                     {user.fullName.split(' ').slice(-2).map(n => n[0]).join('')}
@@ -242,6 +262,10 @@ export default function App() {
                   <X size={20} />
                 </button>
               </div>
+              {isAndroid && <a className="phone-connection" href="sannha://connection">
+                <Cable size={22}/><span><strong>{isDemo ? 'Dữ liệu mẫu trên máy' : 'Máy chủ qua USB'}</strong>
+                <small>Chuyển chế độ kết nối</small></span>
+              </a>}
               <nav>
                 {navItems.map(({ to, label, end, icon: Icon, count }) => (
                   <NavLink key={to} to={to} end={end}>
@@ -258,6 +282,9 @@ export default function App() {
                 )}
               </nav>
               <div className="mobile-drawer-footer">
+                {isAndroid && <button type="button" className="text-button" onClick={() => { setMenuOpen(false); setHelpOpen(true); }}>
+                  <CircleHelp size={17}/> Đặt cọc và hoàn tiền
+                </button>}
                 <Link className="button primary full-width" to="/tim-san">
                   <Ticket size={16} /> Đặt sân ngay
                 </Link>
@@ -305,7 +332,17 @@ export default function App() {
           </Routes>
         </main>
 
-        {!workspace && <footer className="site-footer">
+        {isAndroid && !workspace && (
+          <nav className="phone-tabs" aria-label="Điều hướng ứng dụng">
+            {[...navItems.slice(0, 4), {to:'/tai-khoan', label:'Cá nhân', icon:UserRound}].map(({to, label, icon:Icon}) => (
+              <NavLink key={to} to={to} end replace={location.pathname === to}
+                className={({isActive}) => isActive || (to === '/tim-san' && location.pathname.startsWith('/san/')) ? 'current' : ''}>
+                <span><Icon size={21} /></span>{label}
+              </NavLink>
+            ))}
+          </nav>
+        )}
+        {!isAndroid && !workspace && <footer className="site-footer">
           <div className="container">
             <div className="footer-grid">
               <div className="footer-brand">
@@ -366,8 +403,7 @@ export default function App() {
         </footer>}
       </div>
 
-      {!workspace && <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
-        role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />}
+      {!isAndroid && support}
       {authMode && <AuthModal registerOwner={authMode === 'registerOwner'} onClose={() => setAuthMode(null)} />}
       {helpOpen && (
         <Modal title="Quy chế đặt sân & hoàn cọc 40.000đ" onClose={() => setHelpOpen(false)}>
@@ -444,7 +480,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
             <span>Thẻ thành viên trải nghiệm Minh Anh</span>
           </div>
           <p className="notice">
-            Bản trải nghiệm sử dụng tài khoản và dữ liệu mẫu ngay trên trình duyệt, không cần mật khẩu.
+            Bản trải nghiệm sử dụng tài khoản và dữ liệu mẫu ngay trên thiết bị, không cần mật khẩu.
           </p>
           <button
             className="button primary full-width"

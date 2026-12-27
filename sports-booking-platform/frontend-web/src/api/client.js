@@ -2,8 +2,10 @@ import { findVenue } from './venues';
 import { demo } from './demo';
 import { createRequest } from './transport.js';
 import { createBookingApi } from './booking-api.js';
-export const isDemo = import.meta.env.VITE_DATA_MODE === 'demo';
-const BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+export const isAndroid = import.meta.env.MODE === 'android';
+// The APK assigns each mode a separate origin, including cookies and local storage.
+export const isDemo = isAndroid ? location.origin === 'https://demo.sannha.invalid' : import.meta.env.VITE_DATA_MODE === 'demo';
+const BASE = isAndroid ? '/api/v1' : (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
 export const request = createRequest({ base: BASE });
 export async function interpretQuestion(message, previousTopic, signal) {
   const response = await fetch(`${BASE}/support/chat`, {

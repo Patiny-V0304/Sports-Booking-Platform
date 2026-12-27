@@ -2,6 +2,10 @@
 
 Ứng dụng đặt sân cầu lông, pickleball, bóng bàn và ghép đồng đội. Backend Java 25 / Spring Boot 3.5, Gateway WebFlux, PostgreSQL, Redis, RabbitMQ; frontend React / Vite.
 
+## Ứng dụng điện thoại
+
+[Sân Nhà cho Android](android-app/README.md) dùng chung giao diện React với web. APK có dữ liệu mẫu để trình bày độc lập và có thể kết nối Gateway qua USB.
+
 ## Chạy kiểm thử backend
 
 Yêu cầu JDK 25 và Maven 3.9.16, hoặc dùng Maven Wrapper đã kèm trong dự án:
