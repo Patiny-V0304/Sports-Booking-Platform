@@ -519,7 +519,7 @@ def main():
         now = datetime.now(TZ).replace(tzinfo=None, microsecond=0)
         midnight = now.replace(hour=0, minute=0, second=0)
         schedule(booking, max(midnight, now - timedelta(minutes=10)), min(midnight + timedelta(days=1, seconds=-1), now + timedelta(minutes=20)))
-        request("/bookings/verify-qr?" + urllib.parse.urlencode({"qrToken": booking["qrCheckinToken"]}), owner, "POST", {})
+        request("/bookings/verify-qr", owner, "POST", {"qrToken": booking["qrCheckinToken"]})
         payment = request(f"/bookings/{booking['id']}/payment", player, "POST", {})
         check("remaining payment after check-in is 80000", Decimal(str(payment["amount"])) == 80000)
         request(f"/payments/bank/{payment['orderId']}/report", player, "POST", {})

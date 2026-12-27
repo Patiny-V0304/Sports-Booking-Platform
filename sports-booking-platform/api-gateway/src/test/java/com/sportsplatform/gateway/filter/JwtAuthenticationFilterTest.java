@@ -42,7 +42,7 @@ class JwtAuthenticationFilterTest {
         assertThat(called).isTrue();
     }
     @Test void playerCannotUseOwnerOperations() {
-        for (String path : List.of("/api/v1/bookings/verify-qr", "/api/v1/vouchers",
+        for (String path : List.of("/api/v1/bookings/check-in-preview", "/api/v1/bookings/verify-qr", "/api/v1/vouchers",
                 "/api/v1/bookings/" + UUID.randomUUID() + "/complete")) {
             var exchange = MockServerWebExchange.from(MockServerHttpRequest.post(path).header("Authorization", "Bearer " + token("PLAYER")));
             filter.filter(exchange, e -> { throw new AssertionError("must not forward"); }).block();
@@ -101,6 +101,22 @@ class JwtAuthenticationFilterTest {
                 assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(429);
                 assertThat(exchange.getResponse().getHeaders().getFirst("Retry-After")).isNotBlank();
             } else assertThat(exchange.getResponse().getStatusCode()).isNull();
+        }
+    }
+
+    @Test void productionRequiresSeparateKeysAndOneHttpsOrigin() {
+        var env = new org.springframework.mock.env.MockEnvironment()
+                .withProperty("app.jwt.secret", "a".repeat(40))
+                .withProperty("app.internal-key", "a".repeat(40))
+                .withProperty("FRONTEND_ORIGIN", "https://app.example.org");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ProductionSettings(env))
+                .isInstanceOf(IllegalStateException.class);
+        env.setProperty("app.internal-key", "b".repeat(40));
+        new ProductionSettings(env);
+        for (var invalid : java.util.List.of("http://example.org", "https://*.example.org", "https://example.org/path")) {
+            env.setProperty("FRONTEND_ORIGIN", invalid);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ProductionSettings(env))
+                    .isInstanceOf(IllegalStateException.class);
         }
     }
 }

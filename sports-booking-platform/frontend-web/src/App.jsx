@@ -27,6 +27,7 @@ import {
 import { AppContext, useApp } from './context';
 import { Brand, Modal, SportIcon, useLoad } from './components/ui';
 import { api, isAndroid, isDemo } from './api/client';
+import { sessionMemory } from './api/session.js';
 import { demoUser } from './api/demo';
 import Explorer from './pages/Explorer';
 import { FacilityPage, BookingsPage } from './pages/BookingPages';
@@ -42,16 +43,7 @@ import ManagementAccess from './pages/ManagementAccess';
 import AdminPage from './pages/AdminPage';
 import OwnerPage from './pages/OwnerPage';
 
-function initialSession() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem('sannha-session'));
-    if (value?.mode === (isDemo ? 'demo' : 'live')) return value;
-  } catch {
-    /* Start signed out if stored data is invalid. */
-  }
-  sessionStorage.removeItem('sannha-session');
-  return null;
-}
+const initialSession = sessionMemory.current;
 
 export default function App() {
   const paymentRuntime = useLoad(() => (isDemo ? null : api.paymentConfig()), []);
@@ -77,7 +69,7 @@ export default function App() {
   const notify = (message, error = false) => setToast({ message, error });
   function login(session) {
     const value = { ...session, mode: isDemo ? 'demo' : 'live' };
-    sessionStorage.setItem('sannha-session', JSON.stringify(value));
+    sessionMemory.save(value);
     setUser(value);
     setAuthMode(null);
   }
@@ -91,7 +83,7 @@ export default function App() {
     }
     const current = initialSession();
     if (current && current.sessionId !== user?.sessionId) return;
-    sessionStorage.removeItem('sannha-session');
+    sessionMemory.save(null);
     setUser(null);
     setAuthMode(null);
     setVersion(v => v + 1);

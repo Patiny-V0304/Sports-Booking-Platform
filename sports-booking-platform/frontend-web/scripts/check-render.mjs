@@ -53,7 +53,8 @@ try {
     console.log(`Render OK ${path}`);
   }
   for (const role of ['PLAYER', 'FACILITY_MANAGER', 'ADMIN']) {
-    storage.set('sannha-session', JSON.stringify({ userId: 'render-user', fullName: 'Test User', role, mode: 'live', accessToken: 'render-only' }));
+    const { sessionMemory } = await server.ssrLoadModule('/src/api/session.js');
+    sessionMemory.setItem('sannha-session', JSON.stringify({ userId: 'render-user', fullName: 'Test User', role, mode: 'live', accessToken: 'render-only' }));
     for (const path of ['/lich-dat', '/quan-ly', '/tai-khoan', '/check-in', '/check-in?token=QR-test',
       '/admin','/admin/tai-khoan','/admin/cum-san','/admin/uu-dai','/admin/doi-soat','/admin/rut-tien','/admin/bao-cao',
       '/chu-san','/chu-san/dat-san','/chu-san/lich-san','/chu-san/uu-dai','/chu-san/doanh-thu','/chu-san/vi']) {

@@ -26,6 +26,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        exchange.getResponse().getHeaders().setCacheControl("no-store");
+        exchange.getResponse().getHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponse().getHeaders().set("Referrer-Policy", "no-referrer");
         String path = exchange.getRequest().getURI().getPath();
         HttpMethod method = exchange.getRequest().getMethod();
         if (path.startsWith("/api/v1/internal/")) {
@@ -59,7 +62,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/v1/vouchers/")
                 || path.equals("/api/v1/vouchers") || path.equals("/api/v1/bookings/owner-revenue")
                 || path.equals("/api/v1/bookings/owner")
-                || path.equals("/api/v1/bookings/verify-qr")
+                || path.equals("/api/v1/bookings/verify-qr") || path.equals("/api/v1/bookings/check-in-preview")
                 || path.startsWith("/api/v1/owner-wallet")
                 || path.matches("/api/v1/bookings/[^/]+/(confirm|complete|no-show)");
         if (managerRoute && !Set.of("FACILITY_MANAGER", "ADMIN").contains(role)) {

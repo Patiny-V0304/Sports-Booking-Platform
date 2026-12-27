@@ -134,16 +134,18 @@ public class BookingController {
         return ApiResponse.success("Đã đổi lịch sân", bookingService.rescheduleBooking(userId, id, newSlotId));
     }
 
-    @GetMapping("/bookings/check-in-preview")
+    public record TicketScan(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=100) String qrToken) {}
+
+    @PostMapping("/bookings/check-in-preview")
     public ApiResponse<Booking> previewQr(@RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader("X-User-Role") String role, @RequestParam String qrToken) {
-        return ApiResponse.success("Thông tin vé chờ xác nhận check-in", bookingService.previewQrCheckIn(userId, role, qrToken));
+            @RequestHeader("X-User-Role") String role, @Valid @RequestBody TicketScan scan) {
+        return ApiResponse.success("Thông tin vé chờ xác nhận check-in", bookingService.previewQrCheckIn(userId, role, scan.qrToken()));
     }
 
     @PostMapping("/bookings/verify-qr")
     public ApiResponse<Booking> verifyQr(@RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader("X-User-Role") String role, @RequestParam String qrToken) {
-        return ApiResponse.success("Check-in thành công", bookingService.verifyQrCheckIn(userId, role, qrToken));
+            @RequestHeader("X-User-Role") String role, @Valid @RequestBody TicketScan scan) {
+        return ApiResponse.success("Check-in thành công", bookingService.verifyQrCheckIn(userId, role, scan.qrToken()));
     }
 
     @PostMapping("/bookings/{id}/complete")

@@ -11,5 +11,6 @@ public interface LoginSessionRepository extends JpaRepository<LoginSession,UUID>
     Optional<LoginSession> findLockedById(UUID id);
     boolean existsByIdAndUserIdAndVersionAndRevokedFalseAndExpiresAtAfter(
             UUID id, UUID userId, int version, java.time.Instant now);
+    List<LoginSession> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
     List<LoginSession> findTop250ByExpiresAtBefore(java.time.Instant now);
 }

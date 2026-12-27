@@ -12,7 +12,7 @@ export function VenueMap({ facility, venue }) {
     <div className="venue-location">
       {!isAndroid && <div className="map-panel">
         <iframe title={`Google Maps · ${facility.name}`} loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade" allowFullScreen src={links.embed} />
+          referrerPolicy="no-referrer" allowFullScreen src={links.embed} />
       </div>}
       <div className="venue-address">
         <MapPin size={19} />

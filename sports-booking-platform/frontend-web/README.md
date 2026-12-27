@@ -29,7 +29,7 @@ npm run preview
 | Tìm sân `/` | Bộ lọc môn, khu vực, ngày, giờ, tên sân, ngân sách, trong nhà, đánh giá; sắp xếp, bản đồ, lưu yêu thích. |
 | Chi tiết `/san/:id` | Xem sân con, chọn ngày/giờ, điền tên/số điện thoại/ghi chú và gửi yêu cầu miễn phí; chờ chủ sân xác nhận. |
 | Lịch đặt `/lich-dat` | Theo dõi xác nhận, cọc 40.000đ, QR check-in, trả phần còn lại qua VietQR; tự cập nhật trạng thái 10 giây và khi quay lại tab; xem hoàn cọc và đổi lịch. |
-| Check-in `/check-in?token=...` | Chủ sân kiểm tra thông tin vé, tích xác nhận khách đến sân rồi xác nhận check-in; hỗ trợ nhập token cũ hoặc đường dẫn QR. |
+| Check-in `/check-in#token=...` | Chủ sân kiểm tra thông tin vé, tích xác nhận khách đến sân rồi xác nhận check-in; hỗ trợ nhập token cũ hoặc đường dẫn QR. |
 | Đồng đội `/dong-doi` | Phòng mở, xin tham gia, phòng cá nhân, mở phòng từ đơn hợp lệ, host duyệt thành viên/xác nhận tiền. |
 | Yêu thích `/yeu-thich` | Bộ sưu tập sân đã lưu trên thiết bị. |
 | Tài khoản `/tai-khoan` | Hồ sơ, điểm uy tín, trình độ từng môn, đăng xuất; chuyển vai trò chủ sân trong demo. |
@@ -70,7 +70,7 @@ Khách hủy trước ít nhất 2 tiếng hoặc chủ sân hủy: hoàn đủ 
 
 ### Quét QR check-in bằng điện thoại
 
-QR trên vé chứa đường dẫn frontend `/check-in?token=...`. Mở đường dẫn chỉ kiểm tra vé, không tự check-in. Chủ sân cũng có thể mở **Chủ sân → Check-in khách** và dán token hoặc đường dẫn QR để kiểm tra. Hệ thống chỉ cho tài khoản quản lý đúng cụm sân hoặc admin xác nhận vé đã cọc, trong khoảng 30 phút trước giờ bắt đầu đến hết ca. Xác nhận lặp giữ nguyên thời gian check-in và không tạo thêm sự kiện.
+QR trên vé chứa đường dẫn frontend `/check-in#token=...`. Mở đường dẫn chỉ kiểm tra vé, không tự check-in. Chủ sân cũng có thể mở **Chủ sân → Check-in khách** và dán token hoặc đường dẫn QR để kiểm tra. Hệ thống chỉ cho tài khoản quản lý đúng cụm sân hoặc admin xác nhận vé đã cọc, trong khoảng 30 phút trước giờ bắt đầu đến hết ca. Xác nhận lặp giữ nguyên thời gian check-in và không tạo thêm sự kiện.
 
 Mặc định đường dẫn QR dùng địa chỉ đang mở frontend. Khi thử từ điện thoại, frontend phải có địa chỉ điện thoại truy cập được. Có thể đặt `VITE_PUBLIC_WEB_URL=https://ten-mien-cua-ban` trong `.env`, hoặc dùng địa chỉ LAN của máy chạy Vite với `npm run dev -- --host 0.0.0.0`. Đặt `VITE_PUBLIC_WEB_URL=http://<IP-LAN>:5173` nếu xuất trình vé từ trang localhost. Khởi động lại Vite sau khi đổi cấu hình; bản production cần build lại. Reverse proxy phải trả `index.html` khi mở trực tiếp `/check-in`.
 
@@ -80,7 +80,7 @@ Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch m�
 
 ## Dữ liệu và bảo mật
 
-- Frontend giữ access token và mã phiên trong `sessionStorage`. Refresh token được gửi qua cookie `HttpOnly`. Trình duyệt làm mới phiên khi nhận 401 và thử lại yêu cầu một lần. Mục Tài khoản có nút đăng xuất trên tất cả thiết bị.
+- Frontend giữ JWT và mã phiên trong bộ nhớ trang. Trong sessionStorage, ứng dụng chỉ lưu mã chọn phiên của tab cho mục đích xác thực. Mã này cần đi cùng cookie khi tải lại trang. Refresh token được gửi qua cookie `HttpOnly`. Trình duyệt làm mới phiên khi nhận 401 và thử lại yêu cầu một lần. Mục Tài khoản có nút đăng xuất trên tất cả thiết bị.
 - Dùng đường dẫn `/api/v1` qua proxy cùng trang để trình duyệt gửi được cookie. Chế độ `prod` cần HTTPS.
 - Yêu thích và dữ liệu demo lưu trong `localStorage` trên thiết bị. Không có tài khoản thật hoặc mật khẩu nào được lưu trong bộ dữ liệu demo.
 - Ảnh sân là ảnh minh họa từ Unsplash và đồ họa SVG tự dựng; không phải ảnh được chủ sân cung cấp. Nhãn ảnh tại trang chi tiết thể hiện điều này.
@@ -88,3 +88,9 @@ Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch m�
 - Mỗi đơn tương ứng một slot theo hợp đồng backend. QR check-in chứa đường dẫn xác nhận và token backend. QR thanh toán chứa payload VietQR của đúng lệnh; mở trang thanh toán không đồng nghĩa đã nhận tiền.
 
 Kiểm tra hình ảnh/tương tác trực tiếp trên Chrome và thiết bị thật vẫn cần thực hiện trước khi phát hành. Nếu không có kết nối công cụ trình duyệt, cần kiểm tra thủ công bổ sung; build, render và hợp đồng API được kiểm tra riêng.
+
+### Cấu hình máy chủ web
+
+Bản dựng web tạo tệp `dist/_headers`. Với dịch vụ hỗ trợ định dạng này, triển khai cả tệp cùng thư mục `dist`. Trên máy chủ khác, cấu hình các tiêu đề tương ứng cho phản hồi HTML tại reverse proxy. Kiểm tra phản hồi thực trên HTTPS, gồm CSP với `frame-ancestors 'none'`, HSTS, Referrer-Policy, Permissions-Policy, X-Frame-Options và X-Content-Type-Options. Vite Preview áp dụng cùng bộ tiêu đề. CSP trong thẻ meta chỉ hỗ trợ một phần khi máy chủ thiếu cấu hình.
+
+QR mới đặt mã vé sau dấu #. Trang đọc mã rồi xóa phần này khỏi thanh địa chỉ. Hai API `POST /bookings/check-in-preview` và `POST /bookings/verify-qr` nhận JSON `{"qrToken":"..."}`. Khi cập nhật, triển khai đồng bộ backend, web và APK. Trang vẫn nhận đường dẫn QR cũ. Cấu hình nhật ký tránh lưu tham số của các đường dẫn cũ và nội dung yêu cầu.

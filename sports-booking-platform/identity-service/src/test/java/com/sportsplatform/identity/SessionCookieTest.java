@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop",
-    "app.internal-key=cookie-test-internal",
+    "app.internal-key=local-fixture-for-http-cookie-contract-tests",
     "app.jwt.secret=test-only-signing-material-for-local-cookie-integration-tests"
 })
 @AutoConfigureMockMvc
@@ -34,7 +34,7 @@ class SessionCookieTest {
 
     private MockHttpServletRequestBuilder auth(String action) {
         return post("/api/v1/auth/" + action).secure(true)
-            .header("X-Internal-Key", "cookie-test-internal").contentType(MediaType.APPLICATION_JSON);
+            .header("X-Internal-Key", "local-fixture-for-http-cookie-contract-tests").contentType(MediaType.APPLICATION_JSON);
     }
 
     private record Session(String user, String sid, Cookie cookie) {}
@@ -103,6 +103,34 @@ class SessionCookieTest {
         assertThat(second.sid()).isNotEqualTo(first.sid());
         logout(second, true);
         expectExpired(first);
+        expectExpired(second);
+    }
+
+    @Test void tabHintRestoresOnlyTheMatchingCookie() throws Exception {
+        var a = register("tab-one@example.org", "0900000303");
+        var b = register("tab-two@example.org", "0900000304");
+        String hint = com.sportsplatform.identity.dto.AuthResponse.hintFor(java.util.UUID.fromString(a.sid()));
+        http.perform(auth("refresh").header("X-Refresh-Session", hint).cookie(b.cookie()))
+            .andExpect(status().isUnauthorized());
+        var restored = issued(http.perform(auth("refresh").header("X-Refresh-Session", hint)
+                .cookie(b.cookie(), a.cookie())).andExpect(status().isOk()).andReturn().getResponse());
+        assertThat(restored.sid()).isEqualTo(a.sid());
+    }
+
+    @Test void logoutAllClearsOnlyCookiesForTheSignedInAccount() throws Exception {
+        var first = register("tabs@example.org", "0900000305");
+        var second = issued(http.perform(auth("login").content("""
+            {"phoneOrEmail":"tabs@example.org","password":"example-test-only"}
+            """)).andExpect(status().isOk()).andReturn().getResponse());
+        var other = register("separate@example.org", "0900000306");
+        var response = http.perform(auth("logout").param("all","true")
+                .header("X-User-Id", first.user()).header("X-Session-Id",first.sid())
+                .cookie(first.cookie(),other.cookie(),second.cookie()))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(checkedCookie(response, first.sid()).getMaxAge()).isZero();
+        assertThat(checkedCookie(response, second.sid()).getMaxAge()).isZero();
+        assertThat(response.getCookie(other.cookie().getName())).isNull();
+        http.perform(refresh(other)).andExpect(status().isOk());
         expectExpired(second);
     }
 }

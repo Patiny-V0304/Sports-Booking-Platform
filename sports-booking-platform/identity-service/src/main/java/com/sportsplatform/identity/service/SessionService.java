@@ -100,4 +100,10 @@ public class SessionService {
     public void purgeExpired() {
         sessions.deleteAll(sessions.findTop250ByExpiresAtBefore(Instant.now()));
     }
+
+    @Transactional(readOnly = true)
+    public java.util.List<UUID> ownedCookies(UUID user, java.util.Set<UUID> cookies) {
+        if (cookies.isEmpty()) return java.util.List.of();
+        return sessions.findByUserIdAndIdIn(user, cookies).stream().map(LoginSession::getId).toList();
+    }
 }

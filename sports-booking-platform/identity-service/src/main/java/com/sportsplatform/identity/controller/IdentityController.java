@@ -50,9 +50,25 @@ public class IdentityController {
         return signedIn(sessions.open(identityService.login(request)),HttpStatus.OK,"Đăng nhập thành công");
     }
 
+    private static java.util.Set<UUID> browserSessions(jakarta.servlet.http.HttpServletRequest request) {
+        var ids = new java.util.HashSet<UUID>();
+        var cookies = request.getCookies();
+        if (cookies != null) for (var c : cookies) {
+            if (!c.getName().startsWith("sn_rt_")) continue;
+            try { ids.add(UUID.fromString(c.getName().substring(6))); }
+            catch (IllegalArgumentException ignored) { /* Not an application session. */ }
+        }
+        return ids;
+    }
+
     @PostMapping("/auth/refresh")
-    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@RequestHeader("X-Refresh-Session") UUID sid,
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@RequestHeader("X-Refresh-Session") String selector,
             jakarta.servlet.http.HttpServletRequest request) {
+        UUID sid = browserSessions(request).stream()
+                .filter(id -> id.toString().equals(selector) || AuthResponse.hintFor(id).equals(selector))
+                .findFirst().orElse(null);
+        if (sid == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
+                .body(ApiResponse.error(401,"Phiên đã hết hạn. Vui lòng đăng nhập lại."));
         var c = org.springframework.web.util.WebUtils.getCookie(request,"sn_rt_" + sid);
         var issued = sessions.refresh(sid,c == null ? null : c.getValue());
         if (issued == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
@@ -63,12 +79,17 @@ public class IdentityController {
 
     @PostMapping("/auth/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader("X-Session-Id") UUID sid, @RequestParam(defaultValue="false") boolean all) {
-        if (all) sessions.revokeAll(userId);
-        else sessions.revoke(sid,userId);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.SET_COOKIE,cookie(sid,"",Duration.ZERO))
-                .body(ApiResponse.success("Đã đăng xuất", null));
+            @RequestHeader("X-Session-Id") UUID sid, @RequestParam(defaultValue="false") boolean all,
+            jakarta.servlet.http.HttpServletRequest request) {
+        var clear = new java.util.LinkedHashSet<UUID>();
+        clear.add(sid);
+        if (all) {
+            clear.addAll(sessions.ownedCookies(userId, browserSessions(request)));
+            sessions.revokeAll(userId);
+        } else sessions.revoke(sid,userId);
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        clear.forEach(id -> response.header(HttpHeaders.SET_COOKIE, cookie(id,"",Duration.ZERO)));
+        return response.body(ApiResponse.success("Đã đăng xuất", null));
     }
 
     @GetMapping("/users/me")

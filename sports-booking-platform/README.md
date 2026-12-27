@@ -118,4 +118,6 @@ Không ghi khóa vào mã nguồn, tệp Vite hoặc biến `VITE_*`. Nếu khô
 
 Profile `prod` yêu cầu `JWT_SECRET` (Gateway/Identity), `INTERNAL_API_KEY` (tất cả service), `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` (từng service có DB), `FRONTEND_ORIGIN` (Gateway), `PAYMENT_BANK_BIN`, `PAYMENT_BANK_NAME`, `PAYMENT_BANK_ACCOUNT_NUMBER`, `PAYMENT_BANK_ACCOUNT_NAME` (Booking). Các biến Spring chuẩn dùng để cấu hình Redis/RabbitMQ. Các URL liên dịch vụ có thể đổi qua `IDENTITY_SERVICE_URL`, `FACILITY_SERVICE_URL`, `BOOKING_SERVICE_URL` và biến cấu hình route Gateway.
 
+Khi chạy `prod`, Gateway và Identity yêu cầu hai khóa khác nhau, mỗi khóa ít nhất 32 ký tự. Tạo hai giá trị ngẫu nhiên độc lập và cấp qua môi trường. Gateway yêu cầu `FRONTEND_ORIGIN` ở dạng `https://ten-mien` không kèm đường dẫn. Identity yêu cầu cookie Secure. Cấu hình tiêu đề HTTP tại máy chủ phục vụ HTML theo [hướng dẫn web](frontend-web/README.md).
+
 Chuẩn bị migration/schema và backfill dữ liệu cũ trước khi bật `prod`, vì profile này kiểm tra schema bằng `ddl-auto=validate`. Đọc các giới hạn đối soát, thanh toán và giao dịch liên dịch vụ trong báo cáo rà soát; bản local không thay thế kiểm thử tích hợp trên hạ tầng thật.

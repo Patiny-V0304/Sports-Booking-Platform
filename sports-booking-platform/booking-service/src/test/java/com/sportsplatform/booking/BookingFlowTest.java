@@ -176,7 +176,7 @@ class BookingFlowTest {
     @Test void scanningOnlyPreviewsAndOwnerConfirmationUnlocksBalanceExactlyOnce() throws Exception {
         Booking b = readyForCheckIn();
         long previousEvents = outbox.count();
-        http.perform(get("/api/v1/bookings/check-in-preview").param("qrToken", b.getQrCheckinToken())
+        http.perform(post("/api/v1/bookings/check-in-preview").contentType("application/json").content("{\"qrToken\":\"" + b.getQrCheckinToken() + "\"}")
                 .header("X-Internal-Key", "local-development-internal-key-change-me")
                 .header("X-User-Id", manager).header("X-User-Role", "FACILITY_MANAGER"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("BOOKED"));
@@ -184,7 +184,7 @@ class BookingFlowTest {
         assertThat(outbox.count()).isEqualTo(previousEvents);
         assertThatThrownBy(() -> bank.create(player, b.getId())).isInstanceOf(IllegalStateException.class);
 
-        http.perform(post("/api/v1/bookings/verify-qr").param("qrToken", b.getQrCheckinToken())
+        http.perform(post("/api/v1/bookings/verify-qr").contentType("application/json").content("{\"qrToken\":\"" + b.getQrCheckinToken() + "\"}")
                 .header("X-Internal-Key", "local-development-internal-key-change-me")
                 .header("X-User-Id", manager).header("X-User-Role", "FACILITY_MANAGER"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CHECKED_IN"));

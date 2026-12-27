@@ -1,9 +1,11 @@
+import { sessionMemory, withRefreshLock } from './session.js';
+
 const KEY = 'sannha-session';
 
 export function createRequest({
   base = '/api/v1',
   fetcher = (...args) => fetch(...args),
-  storage = () => sessionStorage,
+  storage = () => sessionMemory,
   expire = () => window.dispatchEvent(new Event('sannha-session-expired')),
 } = {}) {
   const pending = new Map();
@@ -40,7 +42,7 @@ export function createRequest({
 
   async function data(response) {
     const payload = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(payload?.message || 'Yêu cầu chưa thành công ('+response.status+').');
+    if (!response.ok) throw Object.assign(new Error(payload?.message || 'Yêu cầu chưa thành công ('+response.status+').'), {status:response.status});
     if (!payload || !Object.hasOwn(payload,'status')) throw new Error('Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại.');
     return payload.data ?? null;
   }
@@ -66,7 +68,7 @@ export function createRequest({
     if (session.sessionId !== current?.sessionId) throw new Error('Phiên đăng nhập đã thay đổi.');
     if (current.accessToken !== session.accessToken) return current.accessToken;
     if (!pending.has(session.sessionId)) {
-      pending.set(session.sessionId, renew(session).finally(() => pending.delete(session.sessionId)));
+      pending.set(session.sessionId, withRefreshLock(session.tabHint, () => renew(session)).finally(() => pending.delete(session.sessionId)));
     }
     return pending.get(session.sessionId);
   }

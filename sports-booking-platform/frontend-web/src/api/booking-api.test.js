@@ -22,7 +22,7 @@ test('booking UI calls the live request, confirmation, checkout and check-in con
     if (url === '/api/v1/bookings') return ok({ booking: current, paymentMode: 'AWAITING_OWNER' });
     if (url.endsWith('/confirm')) { current = { ...current, status: 'PENDING' }; return ok(current); }
     if (url.endsWith('/payment')) return ok({ paymentMode: 'VIETQR_MANUAL', amount: current.status === 'PENDING' ? 40000 : 80000, orderId: 'order-1', qrCodeUrl: 'vietqr-payload' });
-    if (url.includes('/verify-qr?')) { current = { ...current, status: 'CHECKED_IN' }; return ok(current); }
+    if (url.endsWith('/verify-qr')) { current = { ...current, status: 'CHECKED_IN' }; return ok(current); }
     return ok(current);
   });
   const body = { slotId: 'slot-1', contactName: 'Khách', contactPhone: '0901234567', note: 'Gọi trước', hasMatchmaking: false };
@@ -39,7 +39,7 @@ test('booking UI calls the live request, confirmation, checkout and check-in con
   assert.equal((await api.createPayment('booking-1')).amount, 80000);
   assert.equal(calls.find(c => c.url.endsWith('/bookings')).method, 'POST');
   assert.deepEqual(calls[0].body, body);
-  assert.equal(calls.find(c => c.url.includes('/verify-qr?')).url, '/api/v1/bookings/verify-qr?qrToken=QR-token+with+spaces');
+  assert.deepEqual(calls.find(c => c.url.endsWith('/verify-qr')), { url: '/api/v1/bookings/verify-qr', method: 'POST', body: { qrToken: 'QR-token with spaces' } });
   assert.equal(calls.some(c => c.url.includes('simulate-payment')), false);
 });
 

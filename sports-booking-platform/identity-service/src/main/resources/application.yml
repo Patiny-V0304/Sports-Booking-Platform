@@ -23,8 +23,9 @@ spring:
         format_sql: true
 
 app:
+  development-signing-key: "SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure"
   internal-key: "${INTERNAL_API_KEY:local-development-internal-key-change-me}"
   jwt:
     # Khóa bí mật dùng để ký JWT Token (tối thiểu 256-bit cho thuật toán HS256)
-    secret: "${JWT_SECRET:SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure}"
+    secret: "${JWT_SECRET:${app.development-signing-key}}"
     expiration-ms: ${ACCESS_TOKEN_TTL_MS:900000}
