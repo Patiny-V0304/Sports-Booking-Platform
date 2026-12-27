@@ -33,7 +33,9 @@ npm run preview
 | Đồng đội `/dong-doi` | Phòng mở, xin tham gia, phòng cá nhân, mở phòng từ đơn hợp lệ, host duyệt thành viên/xác nhận tiền. |
 | Yêu thích `/yeu-thich` | Bộ sưu tập sân đã lưu trên thiết bị. |
 | Tài khoản `/tai-khoan` | Hồ sơ, điểm uy tín, trình độ từng môn, đăng xuất; chuyển vai trò chủ sân trong demo. |
-| Chủ sân `/quan-ly` | Xem tên/số điện thoại khách, gọi xác nhận và giữ sân chờ cọc; check-in, hoàn tất/vắng mặt/hủy; số dư và yêu cầu rút. Admin duyệt hồ sơ sân và xác nhận/từ chối yêu cầu rút. Demo là chế độ xem khu vực này. |
+| Chủ sân `/chu-san` | Chọn cụm sân, xem lịch hôm nay, xác nhận vé, check-in, quản lý ca và giá, tạo ưu đãi, theo dõi doanh thu và rút tiền. |
+| Admin `/admin` | Xem tổng quan 7 ngày, quản lý tài khoản, duyệt sân, đối soát VietQR, hoàn tiền, xử lý yêu cầu rút tiền, tạo mã toàn sàn và xem báo cáo. |
+| Liên kết cũ `/quan-ly` | Chuyển đến đúng khu vực theo vai trò khi đã đăng nhập. |
 
 ## Sân và vị trí
 
@@ -78,7 +80,8 @@ Trong môi trường đồ án, đăng nhập admin để duyệt giao dịch m�
 
 ## Dữ liệu và bảo mật
 
-- JWT chỉ lưu trong `sessionStorage`, được xóa khi đăng xuất/hết phiên; frontend chỉ gửi `Authorization`, không biết khóa nội bộ.
+- Frontend giữ access token và mã phiên trong `sessionStorage`. Refresh token được gửi qua cookie `HttpOnly`. Trình duyệt làm mới phiên khi nhận 401 và thử lại yêu cầu một lần. Mục Tài khoản có nút đăng xuất trên tất cả thiết bị.
+- Dùng đường dẫn `/api/v1` qua proxy cùng trang để trình duyệt gửi được cookie. Chế độ `prod` cần HTTPS.
 - Yêu thích và dữ liệu demo lưu trong `localStorage` trên thiết bị. Không có tài khoản thật hoặc mật khẩu nào được lưu trong bộ dữ liệu demo.
 - Ảnh sân là ảnh minh họa từ Unsplash và đồ họa SVG tự dựng; không phải ảnh được chủ sân cung cấp. Nhãn ảnh tại trang chi tiết thể hiện điều này.
 - Ảnh đã được lưu trong `public/images`. Google Fonts và Google Maps cần Internet. Nếu font không tải được, giao diện dùng sans-serif của hệ thống.

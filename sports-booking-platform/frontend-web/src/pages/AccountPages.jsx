@@ -161,6 +161,11 @@ export function ProfilePage() {
                 </form>
               </section>
 
+              {!isDemo && user.sessionId && <section className="panel">
+                <h2>Phiên đăng nhập</h2>
+                <p className="muted">Nếu bạn quên đăng xuất trên thiết bị khác, hãy kết thúc tất cả phiên hiện tại.</p>
+                <button className="button secondary" onClick={() => logout(true)}>Đăng xuất trên tất cả thiết bị</button>
+              </section>}
               {!isDemo && managementHome(user.role) && <Link className="button primary" to={managementHome(user.role)}>
                 {user.role === 'ADMIN' ? 'Mở khu vực quản trị' : 'Mở khu vực chủ sân'}
               </Link>}

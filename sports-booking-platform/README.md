@@ -56,6 +56,17 @@ Môi trường đồ án dùng profile simulation và DB riêng. Giao diện th�
 
 DB cũ cần chạy [migration thanh toán](init-db/migrations/20261206-booking-payments.sql) sau khi sao lưu, trước khi chạy `prod`. Sau đó chạy [migration VietQR](init-db/migrations/20261207-vietqr-manual.sql) và [migration giữ ca](init-db/migrations/20261217-booking-slots.sql). Mỗi migration chỉ áp dụng một lần. Dữ liệu tiền thật lịch sử cần đối soát riêng; không tự đưa giao dịch mô phỏng vào số dư rút tiền.
 
+Với cơ sở dữ liệu đã có, sao lưu trước khi nâng cấp. Chạy lần lượt [phiên đăng nhập](init-db/migrations/20261226-identity-sessions.sql), [khôi phục mật khẩu](init-db/migrations/20261226-identity-recovery.sql) và [refresh token](init-db/migrations/20261227-identity-refresh.sql) trên `identity_db`. Chạy [cập nhật phòng ghép đội](init-db/migrations/20261226-matchmaking-updates.sql) trên `matchmaking_db`.
+
+### Đăng nhập và quản lý phiên
+
+- Sau nâng cấp, đăng nhập lại để nhận JWT có mã phiên. Access token mặc định có hiệu lực 15 phút (`ACCESS_TOKEN_TTL_MS`). Phiên có thời hạn cố định 7 ngày (`APP_SESSION_LIFETIME=7d`). Dùng HTTPS và proxy cùng trang khi chạy `prod`.
+- `POST /api/v1/auth/refresh` nhận cookie HttpOnly và header `X-Refresh-Session` chứa `sessionId` từ phản hồi đăng nhập. Sau mỗi lần làm mới phải dùng cookie mới. Nếu dùng lại token cũ, hệ thống thu hồi phiên đó.
+- Với JWT còn hiệu lực, gọi `POST /api/v1/auth/logout` để kết thúc phiên hiện tại hoặc thêm `?all=true` để thu hồi mọi phiên của tài khoản. Khóa tài khoản và đặt lại mật khẩu cũng làm mất hiệu lực các phiên cũ.
+- Gateway mặc định nhận tối đa 10 yêu cầu đăng nhập từ một IP trong 60 giây. Cấu hình bằng `APP_LOGIN_MAX_ATTEMPTS` và `APP_LOGIN_WINDOW_SECONDS`. Khi nhận HTTP 429, chờ số giây trong `Retry-After`. Mỗi Gateway đếm độc lập trong bộ nhớ theo IP kết nối trực tiếp. Nếu có reverse proxy, nhiều người dùng có thể chung hạn mức.
+- Chủ sân tạo và chỉnh giá ca từ 40.000 đồng. Khách kiểm tra mã qua `POST /api/v1/bookings/quote`, gửi `expectedTotal` khi đặt để phát hiện thay đổi giá. Danh sách kèo công khai không trả thông tin nhận tiền. Thành viên được duyệt xem VietQR tại `GET /api/v1/lobbies/{id}/members/me` khi cần góp tiền trước giờ chơi.
+
+
 ### Tài khoản và dữ liệu
 
 Để thử thanh toán VietQR và đối soát thủ công, dùng môi trường riêng: `./scripts/start-simulation.ps1 -Build` (chỉ cần `-Build` khi JAR thiếu/cũ), rồi `python scripts/check-simulation.py --seed-only`. Script dùng DB/Redis/RabbitMQ riêng ở cổng 15432/16379/15673 và profile `simulation`; frontend vẫn mở ở `http://127.0.0.1:5173`. Dùng các tài khoản mẫu bên dưới. Để dừng: `./scripts/stop-simulation.ps1`; dữ liệu thử được giữ lại. Kiểm tra xuyên API bằng `python scripts/check-simulation.py` sẽ tạo thêm giao dịch và số dư **mô phỏng**, đồng thời điều chỉnh giờ của các đơn kiểm thử để không phải chờ hết trận. Các yêu cầu hoàn cọc có thể được admin duyệt bằng mã SIM... trong môi trường demo, không chuyển tiền thật.

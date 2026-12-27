@@ -31,7 +31,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/api/v1/internal/")) {
             return error(exchange, HttpStatus.FORBIDDEN, "Không cho phép truy cập API nội bộ");
         }
-        if (isPublic(path, method)) return forward(exchange, chain, null, null);
+        if (isPublic(path, method)) return forward(exchange, chain, null, null, null);
         String auth = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (auth == null || !auth.startsWith("Bearer ")) {
             return error(exchange, HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để tiếp tục");
@@ -41,6 +41,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             claims = Jwts.parser().verifyWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
                     .build().parseSignedClaims(auth.substring(7)).getPayload();
             UUID.fromString(claims.getSubject());
+            UUID.fromString(claims.get("sid",String.class));
             if (!Set.of("PLAYER", "FACILITY_MANAGER", "ADMIN").contains(claims.get("role", String.class))) {
                 throw new IllegalArgumentException("Invalid role");
             }
@@ -65,15 +66,15 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return error(exchange, HttpStatus.FORBIDDEN, "Chức năng chỉ dành cho chủ sân");
         }
         int version = claims.get("version") instanceof Integer v ? v : 0;
-        return identity.get().uri(identityUrl + "/api/v1/internal/users/{id}/session?version={v}&role={role}",
-                        claims.getSubject(), version, role)
+        return identity.get().uri(identityUrl + "/api/v1/internal/users/{id}/session?version={v}&role={role}&sid={sid}",
+                        claims.getSubject(), version, role, claims.get("sid",String.class))
                 .header("X-Internal-Key", internalKey).retrieve().bodyToMono(Boolean.class)
                 .timeout(java.time.Duration.ofSeconds(4))
                 .map(valid -> valid ? HttpStatus.OK : HttpStatus.UNAUTHORIZED)
                 .defaultIfEmpty(HttpStatus.SERVICE_UNAVAILABLE)
                 .onErrorReturn(HttpStatus.SERVICE_UNAVAILABLE)
                 .flatMap(status -> switch (status) {
-                    case OK -> forward(exchange, chain, claims.getSubject(), role);
+                    case OK -> forward(exchange, chain, claims.getSubject(), role, claims.get("sid",String.class));
                     case UNAUTHORIZED -> error(exchange, status, "Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.");
                     default -> error(exchange, status, "Tạm thời không thể xác minh phiên đăng nhập");
                 });
@@ -81,15 +82,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     private boolean isPublic(String path, HttpMethod method) {
         if (HttpMethod.OPTIONS.equals(method)) return true;
-        if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register",
+        if (HttpMethod.POST.equals(method)) return Set.of("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh",
                 "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").contains(path);
         return HttpMethod.GET.equals(method) && (path.equals("/api/v1/payments/config") || path.equals("/api/v1/facilities/nearby")
                 || path.matches("/api/v1/facilities/[0-9a-fA-F-]{36}(/slots|/reviews)?")
                 || path.equals("/api/v1/lobbies"));
     }
 
-    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain, String userId, String role) {
+    private Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain, String userId, String role, String sid) {
         var request = exchange.getRequest().mutate().headers(headers -> {
+            headers.remove("X-Session-Id");
+            if (sid != null) headers.set("X-Session-Id",sid);
             headers.remove("X-User-Id");
             headers.remove("X-User-Role");
             headers.set("X-Internal-Key", internalKey);

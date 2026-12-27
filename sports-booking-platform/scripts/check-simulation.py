@@ -47,11 +47,19 @@ def response_for(path, token, method, body):
     except urllib.error.HTTPError as error:
         status = error.code
         payload = json.loads(error.read())
+        if status == 429:
+            payload["retryAfter"] = error.headers.get("Retry-After", "60")
     return status, payload
 
 
 def request(path, token=None, method="GET", body=None, expected=200):
     status, payload = response_for(path, token, method, body)
+    # The fixture signs in many sample accounts from the same address.
+    if path == "/auth/login" and status == 429 and expected != 429:
+        delay = int(payload.get("retryAfter", 60))
+        print(f"Login limit reached. Waiting {delay}s for the gateway.", flush=True)
+        time.sleep(delay)
+        status, payload = response_for(path, token, method, body)
     if status != expected:
         raise RuntimeError(f"{method} {path}: expected {expected}, got {status}: {payload.get('message')}")
     return payload.get("data")

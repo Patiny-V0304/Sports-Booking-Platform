@@ -8,5 +8,6 @@ public record AuthResponse(
         UUID userId,
         String fullName,
         RoleEnum role,
-        Integer reliabilityScore
+        Integer reliabilityScore,
+        UUID sessionId
 ) {}

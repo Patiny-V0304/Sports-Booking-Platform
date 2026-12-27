@@ -4,6 +4,12 @@ import com.sportsplatform.common.dto.ApiResponse;
 import com.sportsplatform.identity.dto.*;
 import com.sportsplatform.identity.entity.SportProfile;
 import com.sportsplatform.identity.service.IdentityService;
+import com.sportsplatform.identity.service.SessionService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.CacheControl;
+import java.time.Duration;
+import java.time.Instant;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -19,18 +25,50 @@ import java.util.UUID;
 public class IdentityController {
 
     private final IdentityService identityService;
+    private final SessionService sessions;
+    @org.springframework.beans.factory.annotation.Value("${app.session.secure:false}") private boolean secure;
+
+    private String cookie(UUID sid, String token, Duration age) {
+        return ResponseCookie.from("sn_rt_" + sid,token).path("/api/v1/auth")
+                .httpOnly(true).secure(secure).sameSite("Strict").maxAge(age).build().toString();
+    }
+
+    private ResponseEntity<ApiResponse<AuthResponse>> signedIn(SessionService.Issued issued, HttpStatus status, String message) {
+        var age = Duration.between(Instant.now(),issued.expiry());
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE,cookie(issued.data().sessionId(),issued.secret(),age))
+                .body(ApiResponse.success(message,issued.data()));
+    }
 
     @PostMapping("/auth/register")
     public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        AuthResponse res = identityService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Đăng ký tài khoản thành công", res));
+        return signedIn(sessions.open(identityService.register(request)),HttpStatus.CREATED,"Đăng ký tài khoản thành công");
     }
 
     @PostMapping("/auth/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse res = identityService.login(request);
-        return ResponseEntity.ok(ApiResponse.success("Đăng nhập thành công", res));
+        return signedIn(sessions.open(identityService.login(request)),HttpStatus.OK,"Đăng nhập thành công");
+    }
+
+    @PostMapping("/auth/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@RequestHeader("X-Refresh-Session") UUID sid,
+            jakarta.servlet.http.HttpServletRequest request) {
+        var c = org.springframework.web.util.WebUtils.getCookie(request,"sn_rt_" + sid);
+        var issued = sessions.refresh(sid,c == null ? null : c.getValue());
+        if (issued == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE,cookie(sid,"",Duration.ZERO))
+                .body(ApiResponse.error(401,"Phiên đã hết hạn. Vui lòng đăng nhập lại."));
+        return signedIn(issued,HttpStatus.OK,"Đã làm mới phiên");
+    }
+
+    @PostMapping("/auth/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@RequestHeader("X-User-Id") UUID userId,
+            @RequestHeader("X-Session-Id") UUID sid, @RequestParam(defaultValue="false") boolean all) {
+        if (all) sessions.revokeAll(userId);
+        else sessions.revoke(sid,userId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE,cookie(sid,"",Duration.ZERO))
+                .body(ApiResponse.success("Đã đăng xuất", null));
     }
 
     @GetMapping("/users/me")
@@ -85,7 +123,8 @@ public class IdentityController {
     }
 
     @GetMapping("/internal/users/{id}/session")
-    public boolean validSession(@PathVariable UUID id, @RequestParam int version, @RequestParam String role) {
-        return identityService.validSession(id, version, role);
+    public boolean validSession(@PathVariable UUID id, @RequestParam int version,
+            @RequestParam String role, @RequestParam UUID sid) {
+        return sessions.active(sid,id,version) && identityService.validSession(id, version, role);
     }
 }

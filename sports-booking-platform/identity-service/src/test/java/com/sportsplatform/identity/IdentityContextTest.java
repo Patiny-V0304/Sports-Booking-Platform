@@ -89,4 +89,34 @@ class IdentityContextTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].fullName").value("Thanh Vy"))
             .andExpect(jsonPath("$[0].vietqrImageUrl").doesNotExist()).andExpect(jsonPath("$[0].phone").doesNotExist());
     }
+
+    @Autowired com.sportsplatform.identity.service.SessionService sessions;
+    @Autowired com.sportsplatform.identity.repository.LoginSessionRepository sessionRepo;
+
+    @Test void refreshRotatesAndReplayRevokesOnlyItsSession() {
+        var u = users.save(User.builder().phone("0900000201").email("rotation@example.org").fullName("Test")
+                .role(RoleEnum.PLAYER).passwordHash("old").build());
+        var first = sessions.open(u);
+        var other = sessions.open(u);
+        var sid = first.data().sessionId();
+        org.assertj.core.api.Assertions.assertThat(sessionRepo.findById(sid).orElseThrow().getRefreshHash())
+                .isNotEqualTo(first.secret());
+        var second = sessions.refresh(sid,first.secret());
+        org.assertj.core.api.Assertions.assertThat(second.secret()).isNotEqualTo(first.secret());
+        org.assertj.core.api.Assertions.assertThat(sessions.refresh(sid, first.secret())).isNull();
+        org.assertj.core.api.Assertions.assertThat(sessions.refresh(sid,second.secret())).isNull();
+        org.assertj.core.api.Assertions.assertThat(sessions.active(sid,u.getId(),0)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(sessions.active(other.data().sessionId(),u.getId(),0)).isTrue();
+        sessions.revoke(other.data().sessionId(),u.getId());
+        org.assertj.core.api.Assertions.assertThat(sessions.refresh(other.data().sessionId(),other.secret())).isNull();
+    }
+
+    @Test void logoutAllInvalidatesRefreshAndAccess() {
+        var u = users.save(User.builder().phone("0900000202").email("logout@example.org").fullName("Test")
+                .role(RoleEnum.PLAYER).passwordHash("old").build());
+        var issued = sessions.open(u);
+        sessions.revokeAll(u.getId());
+        org.assertj.core.api.Assertions.assertThat(sessions.refresh(issued.data().sessionId(),issued.secret())).isNull();
+        org.assertj.core.api.Assertions.assertThat(users.findById(u.getId()).orElseThrow().getSessionVersion()).isOne();
+    }
 }

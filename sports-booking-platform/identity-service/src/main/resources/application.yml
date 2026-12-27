@@ -27,4 +27,4 @@ app:
   jwt:
     # Khóa bí mật dùng để ký JWT Token (tối thiểu 256-bit cho thuật toán HS256)
     secret: "${JWT_SECRET:SportsBookingPlatformSecretKeyForJwtAuthentication2026SuperSecure}"
-    expiration-ms: 86400000 # Token có hiệu lực trong 24 giờ
+    expiration-ms: ${ACCESS_TOKEN_TTL_MS:900000}

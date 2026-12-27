@@ -37,6 +37,7 @@ const live = {
   },
   facility: async id => request(`/facilities/${id}`),
   slots: (id, day) => request(`/facilities/${id}/slots?playDate=${day}`),
+  logout: all => post('/auth/logout'+(all ? '?all=true' : ''), {}),
   login: body => post('/auth/login', body), register: body => post('/auth/register', body),
   profile: () => request('/users/me'),
   lobbies: () => request('/lobbies'), myLobbies: () => request('/lobbies/mine'),

@@ -80,11 +80,21 @@ export default function App() {
     setUser(value);
     setAuthMode(null);
   }
-  function logout() {
+  async function logout(all = false) {
+    const everyDevice = all === true;
+    if (everyDevice && !window.confirm('Đăng xuất trên tất cả thiết bị, bao gồm thiết bị này?')) return;
+    let warning = '';
+    if (!isDemo && user?.sessionId) {
+      try { await api.logout(everyDevice); }
+      catch { warning = 'Đã đăng xuất trên trình duyệt này. Chưa xác nhận được việc thu hồi phiên trên máy chủ.'; }
+    }
+    const current = initialSession();
+    if (current && current.sessionId !== user?.sessionId) return;
     sessionStorage.removeItem('sannha-session');
     setUser(null);
+    setAuthMode(null);
     setVersion(v => v + 1);
-    notify('Bạn đã đăng xuất.');
+    notify(warning || (everyDevice ? 'Đã đăng xuất trên tất cả thiết bị.' : 'Bạn đã đăng xuất.'), !!warning);
     navigate('/');
   }
   function toggleFavorite(id) {

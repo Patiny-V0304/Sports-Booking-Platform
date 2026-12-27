@@ -7,7 +7,6 @@ import com.sportsplatform.identity.entity.User;
 import com.sportsplatform.identity.repository.ReliabilityLogRepository;
 import com.sportsplatform.identity.repository.SportProfileRepository;
 import com.sportsplatform.identity.repository.UserRepository;
-import com.sportsplatform.identity.security.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,10 +25,9 @@ public class IdentityService {
     private final SportProfileRepository sportProfileRepository;
     private final ReliabilityLogRepository reliabilityLogRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtUtil jwtUtil;
 
     @Transactional
-    public AuthResponse register(RegisterRequest req) {
+    public User register(RegisterRequest req) {
         if (req.role() != com.sportsplatform.common.enums.RoleEnum.PLAYER
                 && req.role() != com.sportsplatform.common.enums.RoleEnum.FACILITY_MANAGER) {
             throw new IllegalArgumentException("Chỉ được đăng ký vai trò PLAYER hoặc FACILITY_MANAGER");
@@ -55,12 +53,10 @@ public class IdentityService {
                 .build();
 
         userRepository.save(user);
-        String token = jwtUtil.generateToken(user);
-
-        return new AuthResponse(token, user.getId(), user.getFullName(), user.getRole(), user.getReliabilityScore());
+        return user;
     }
 
-    public AuthResponse login(LoginRequest req) {
+    public User login(LoginRequest req) {
         User user = userRepository.findByPhoneOrEmail(req.phoneOrEmail().trim(), req.phoneOrEmail().trim().toLowerCase(java.util.Locale.ROOT))
                 .orElseThrow(() -> new IllegalArgumentException("Tài khoản hoặc mật khẩu không chính xác"));
 
@@ -72,8 +68,7 @@ public class IdentityService {
             throw new IllegalStateException("Tài khoản của bạn đã bị khóa do vi phạm quy định");
         }
 
-        String token = jwtUtil.generateToken(user);
-        return new AuthResponse(token, user.getId(), user.getFullName(), user.getRole(), user.getReliabilityScore());
+        return user;
     }
 
     public Map<String, Object> getMyProfile(UUID userId) {

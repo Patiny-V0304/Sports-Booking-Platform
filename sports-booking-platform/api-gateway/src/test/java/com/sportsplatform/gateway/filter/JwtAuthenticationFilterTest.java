@@ -20,7 +20,7 @@ class JwtAuthenticationFilterTest {
         ReflectionTestUtils.setField(filter, "internalKey", "trusted-key");
     }
     private String token(String role) {
-        return Jwts.builder().subject(UUID.randomUUID().toString()).claim("role", role)
+        return Jwts.builder().subject(UUID.randomUUID().toString()).claim("role", role).claim("sid", UUID.randomUUID().toString())
             .expiration(new Date(System.currentTimeMillis() + 60000))
             .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8))).compact();
     }
@@ -84,5 +84,23 @@ class JwtAuthenticationFilterTest {
             filter.filter(exchange, e -> { throw new AssertionError("must not forward"); }).block();
             assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(401);
         } finally { server.stop(0); }
+    }
+
+    @Test void loginLimiterUsesRollingWindowAndPeerAddress() {
+        var limiter = new LoginRateLimitFilter(2,60);
+        assertThat(limiter.retryAfter("a",1000)).isZero();
+        assertThat(limiter.retryAfter("a",2000)).isZero();
+        assertThat(limiter.retryAfter("a",3000)).isEqualTo(58);
+        assertThat(limiter.retryAfter("b",3000)).isZero();
+        assertThat(limiter.retryAfter("a",61000)).isZero();
+        for (int i=0;i<3;i++) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/auth/login")
+                    .remoteAddress(new java.net.InetSocketAddress("127.0.0.1",9000+i)));
+            limiter.filter(exchange, e -> Mono.empty()).block();
+            if (i == 2) {
+                assertThat(exchange.getResponse().getStatusCode().value()).isEqualTo(429);
+                assertThat(exchange.getResponse().getHeaders().getFirst("Retry-After")).isNotBlank();
+            } else assertThat(exchange.getResponse().getStatusCode()).isNull();
+        }
     }
 }

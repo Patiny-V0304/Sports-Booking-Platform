@@ -23,12 +23,14 @@ public class JwtUtil {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(User user) {
+    public String generateToken(User user, java.util.UUID sessionId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
 
         return Jwts.builder()
                 .subject(user.getId().toString())
+                .id(java.util.UUID.randomUUID().toString())
+                .claim("sid", sessionId.toString())
                 .claim("version", user.getSessionVersion())
                 .claim("role", user.getRole().name())
                 .claim("fullName", user.getFullName())
