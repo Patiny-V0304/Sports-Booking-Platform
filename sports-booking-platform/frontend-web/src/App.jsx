@@ -35,7 +35,11 @@ import Recovery from './components/Recovery';
 import PaymentReminders from './components/PaymentReminders';
 import SupportChat from './components/SupportChat';
 import CheckInPage from './pages/CheckInPage';
-import { ProfilePage, ManagementPage } from './pages/AccountPages';
+import { ProfilePage } from './pages/AccountPages';
+import { ADMIN, OWNER, managementHome, managementArea } from './api/management';
+import ManagementAccess from './pages/ManagementAccess';
+import AdminPage from './pages/AdminPage';
+import OwnerPage from './pages/OwnerPage';
 
 function initialSession() {
   try {
@@ -133,7 +137,9 @@ export default function App() {
     refresh: () => setVersion(v => v + 1),
   };
 
-  const showPartnerNav = isDemo || user?.role === 'FACILITY_MANAGER' || user?.role === 'ADMIN';
+  const partnerHome = managementHome(user?.role);
+  const showPartnerNav = isDemo || partnerHome;
+  const workspace = !!partnerHome && managementArea(location.pathname) === user.role;
   const navItems = [
     { to: '/', label: 'Trang chủ', end: true, icon: Home },
     { to: '/tim-san', label: 'Tìm sân', icon: Search },
@@ -147,6 +153,7 @@ export default function App() {
       <div className="app-shell">
         <a className="skip-link" href="#main-content">Đến nội dung chính</a>
 
+        {!workspace && <>
         <header className={`site-header ${scrolled ? 'scrolled' : ''}`}>
           <div className="header-inner">
             <div className="header-brand-group">
@@ -163,7 +170,7 @@ export default function App() {
                   {item.count > 0 && <span className="nav-pill-count">{item.count}</span>}
                 </NavLink>
               ))}
-              {showPartnerNav && <NavLink to="/quan-ly">{user?.role === 'ADMIN' ? 'Quản trị' : 'Chủ sân'}</NavLink>}
+              {showPartnerNav && <NavLink to={partnerHome || '/quan-ly'}>{user?.role === 'ADMIN' ? 'Quản trị' : 'Chủ sân'}</NavLink>}
             </nav>
 
             <div className="nav-actions">
@@ -234,7 +241,7 @@ export default function App() {
                   </NavLink>
                 ))}
                 {showPartnerNav && (
-                  <NavLink to="/quan-ly">
+                  <NavLink to={partnerHome || '/quan-ly'}>
                     <LayoutDashboard size={18} />
                     <span>{user?.role === 'ADMIN' ? 'Quản trị hệ thống' : 'Quản lý cụm sân (Đối tác)'}</span>
                   </NavLink>
@@ -258,6 +265,7 @@ export default function App() {
           </>
         )}
 
+        </>}
         {/* ROUTES */}
         <main id="main-content">
           <Routes>
@@ -267,7 +275,9 @@ export default function App() {
             <Route path="/san/:id" element={<FacilityPage />} />
             <Route path="/lich-dat" element={<BookingsPage />} />
             <Route path="/dong-doi" element={<Community />} />
-            <Route path="/quan-ly" element={<ManagementPage />} />
+            <Route path="/quan-ly" element={<ManagementAccess />} />
+            <Route path="/admin/*" element={<ManagementAccess role={ADMIN}><AdminPage /></ManagementAccess>} />
+            <Route path="/chu-san/*" element={<ManagementAccess role={OWNER}><OwnerPage /></ManagementAccess>} />
             <Route path="/check-in" element={<CheckInPage />} />
             <Route path="/tai-khoan" element={<ProfilePage />} />
             <Route
@@ -285,7 +295,7 @@ export default function App() {
           </Routes>
         </main>
 
-        <footer className="site-footer">
+        {!workspace && <footer className="site-footer">
           <div className="container">
             <div className="footer-grid">
               <div className="footer-brand">
@@ -321,7 +331,7 @@ export default function App() {
               <div className="footer-col">
                 <h2>Đối tác &amp; hỗ trợ</h2>
                 <div className="footer-links">
-                  <Link to="/quan-ly">Quản lý sân</Link>
+                  <Link to={partnerHome || '/quan-ly'}>{user?.role === ADMIN ? 'Quản trị' : 'Quản lý sân'}</Link>
                   <button type="button" onClick={() => setHelpOpen(true)}>Đặt cọc &amp; hoàn tiền</button>
                 </div>
               </div>
@@ -343,11 +353,11 @@ export default function App() {
               <span>Cầu lông · Pickleball · Bóng bàn</span>
             </div>
           </div>
-        </footer>
+        </footer>}
       </div>
 
-      <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
-        role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />
+      {!workspace && <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
+        role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />}
       {authMode && <AuthModal registerOwner={authMode === 'registerOwner'} onClose={() => setAuthMode(null)} />}
       {helpOpen && (
         <Modal title="Quy chế đặt sân & hoàn cọc 40.000đ" onClose={() => setHelpOpen(false)}>
