@@ -150,13 +150,20 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const code = voucher.trim();
   const quoteKey = JSON.stringify([selected?.slotId, selected?.price, code, user?.userId]);
   const quote = offer?.key === quoteKey ? offer : null;
+  const checkingRequired = !rescheduleId && !!code && !quote;
+  const [quoteError,setQuoteError] = useState('');
   async function preview() {
     if (!user) return openAuth();
     setBusy(true);
     try {
       const price = await request('/bookings/quote', { method:'POST', body:JSON.stringify({ slotId:selected.slotId, voucherCode:code }) });
+      if (Number(price.courtPrice) !== Number(selected.price)) {
+        schedule.reload();
+        throw new Error('Giá ca đã thay đổi. Vui lòng kiểm tra lại mã.');
+      }
+      setQuoteError('');
       setOffer({ ...price, key:quoteKey });
-    } catch (err) { setOffer(null); notify(err.message,true); } finally { setBusy(false); }
+    } catch (err) { setOffer(null); setQuoteError(err.message); notify(err.message,true); } finally { setBusy(false); }
   }
   const courts = [...new Set(slots.map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
@@ -187,7 +194,8 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
           {
             slotId: selected.slotId,
             hasMatchmaking: matchmaking,
-            voucherCode: voucher.trim() || null,
+            voucherCode: code || null,
+            expectedTotal: quote?.total ?? selected.price,
             contactName: (contactName ?? user.fullName).trim(),
             contactPhone: contactPhone.trim(),
             note: note.trim(),
@@ -496,7 +504,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                         <span>
                           Đã chọn <strong>{selected.courtName}</strong> · Khung{' '}
                           <strong className="mono">{timeLabel(selected.startTime)} – {timeLabel(selected.endTime)}</strong> — Phí sân:{' '}
-                          <strong>{money(selected.price)}</strong> (Cọc sau xác nhận: {money(40000)})
+                          <strong>{checkingRequired ? 'Chờ kiểm tra mã' : money(quote?.total ?? selected.price)}</strong> (Cọc sau xác nhận {money(quote?.depositAmount ?? 40000)})
                         </span>
                       ) : (
                         <span>
@@ -598,7 +606,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                 </strong>
               </div>
               <div className="summary-kv-row">
-                <span>Tổng phí sân</span>
+                <span>{code ? 'Giá trước ưu đãi' : 'Tổng phí sân'}</span>
                 <strong className="highlight-val">
                   {selected ? money(selected.price) : availablePrices.length ? `từ ${money(Math.min(...availablePrices))}/ca` : '—'}
                 </strong>
@@ -611,11 +619,11 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                   </>}
                   <div className="summary-kv-row">
                     <span>Cọc sau xác nhận</span>
-                    <strong className="mono" style={{ color: 'var(--cobalt)' }}>{money(40000)}</strong>
+                    <strong className="mono" style={{ color: 'var(--cobalt)' }}>{money(quote?.depositAmount ?? 40000)}</strong>
                   </div>
                   <div className="summary-kv-row">
                     <span>Trả tại sân (VietQR)</span>
-                    <strong className="mono">{money(quote?.remainingAmount ?? Math.max(0, selected.price - 40000))}</strong>
+                    <strong className="mono">{checkingRequired ? 'Chờ kiểm tra mã' : money(quote?.remainingAmount ?? Math.max(0, selected.price - 40000))}</strong>
                   </div>
                 </>
               )}
@@ -665,7 +673,11 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                     id="booking-voucher"
                     name="voucherCode"
                     value={voucher}
-                    onChange={e => setVoucher(e.target.value)}
+                    disabled={busy}
+                    onChange={e => { setVoucher(e.target.value); setOffer(null); setQuoteError(''); }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && code && selected && !busy) { e.preventDefault(); preview(); }
+                    }}
                     maxLength={30}
                     placeholder="Nhập mã giảm giá..."
                   />
@@ -673,7 +685,11 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 
                 {code && <button type="button" className="button secondary compact" onClick={preview} disabled={!selected || busy}>
                   {quote ? 'Đã giảm ' + money(quote.discount) + ' · Kiểm tra lại' : 'Kiểm tra mã ưu đãi'}
-                </button>}</>}
+                </button>}
+                {code && quoteError && <small className="form-error" role="alert">{quoteError}</small>}
+                {quote && <small role="status" className="notice">
+                  Tổng {money(quote.total)} · Cọc {money(quote.depositAmount)} · Còn lại {money(quote.remainingAmount)}
+                </small>}</>}
                 <label className="check-label matchmaking-box">
                   <input
                     name="hasMatchmaking"
@@ -698,7 +714,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                 form={rescheduleId ? undefined : 'booking-request'}
                 className="button primary next-btn"
                 onClick={rescheduleId ? book : undefined}
-                disabled={!selected || busy || loadingSlots || !!schedule.refreshError}
+                disabled={!selected || busy || loadingSlots || !!schedule.refreshError || (!!user && checkingRequired)}
               >
                 {busy && <LoaderCircle className="spin" size={16} />}
                 <span>{!user ? 'Đăng nhập để đặt' : rescheduleId ? 'Xác nhận đổi giờ' : 'Gửi yêu cầu 0đ'}</span>

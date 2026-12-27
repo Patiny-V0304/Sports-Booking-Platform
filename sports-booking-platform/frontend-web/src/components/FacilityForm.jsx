@@ -127,7 +127,7 @@ export default function FacilityForm({ type, facilityId, onClose, current, court
               </label>
             </div>
             <label>
-              Đơn giá mỗi ca 60 phút (đ)
+              Đơn giá mỗi ca 60 phút (từ 40.000 đ)
               <input name="price" type="number" min="40000" step="1000" required defaultValue="120000" />
             </label>
             <div className="form-row">

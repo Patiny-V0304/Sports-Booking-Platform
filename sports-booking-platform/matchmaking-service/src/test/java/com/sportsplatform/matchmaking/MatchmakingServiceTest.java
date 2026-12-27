@@ -123,7 +123,8 @@ class MatchmakingServiceTest {
         assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isEqualTo(lobby.getHostVietqrUrl());
         service.close(host, lobbyId);
         assertThat(lobby.getStatus()).isEqualTo("CLOSED");
-        member.setHostVietqrUrl(null);
+        var publicJson = json.writeValueAsString(PublicLobby.from(lobby));
+        assertThat(publicJson).doesNotContain("hostVietqrUrl", "hostId", "bookingId", "myJoinStatus", "myPaymentStatus", "private");
         assertThat(service.getMyMembership(player, lobbyId).getHostVietqrUrl()).isNull();
         verifyNoInteractions(bookings);
     }

@@ -42,6 +42,9 @@ public class BookingService {
             throw new IllegalStateException("Bạn đã gửi yêu cầu cho ca này. Hãy xem trong Lịch đặt.");
         }
         Quote quote = calculate(slot, req.voucherCode());
+        if (req.expectedTotal() != null && req.expectedTotal().compareTo(quote.deposit().add(quote.remaining())) != 0) {
+            throw new IllegalStateException("Giá đã thay đổi. Hãy kiểm tra lại tổng tiền trước khi đặt sân.");
+        }
         BigDecimal price = slot.price();
         Booking booking = Booking.builder()
                 .bookingCode("BK-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT))

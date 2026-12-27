@@ -35,7 +35,7 @@ export default function Community() {
   }, [user?.userId, version], {pollInterval: isDemo ? 0 : 20000});
 
   const currentRoom = resource.data?.mine.find(l => l.id === managing?.id) || managing;
-  const mineIds = new Set(resource.data?.mine.map(l => l.id) || []);
+  const myRooms = new Map(resource.data?.mine.map(l => [l.id,l]) || []);
   const lobbies = (resource.data?.[tab] || []).filter(l => !sport || l.sportType === sport);
 
   async function join(lobby) {
@@ -174,12 +174,12 @@ export default function Community() {
                       <small> / người</small>
                       <span>{l.hostName ? `Chủ kèo: ${l.hostName}` : 'Chia chi phí với chủ kèo'}</span>
                     </div>
-                    {l.hostId === user?.userId ? (
-                      <button type="button" className="button secondary compact" onClick={() => setManaging(l)}>
+                    {user && myRooms.get(l.id)?.hostId === user.userId ? (
+                      <button type="button" className="button secondary compact" onClick={() => setManaging(myRooms.get(l.id))}>
                         {l.status === 'COMPLETED' ? 'Đánh giá đội' : 'Quản lý đội'}
                       </button>
-                    ) : mineIds.has(l.id) ? (
-                      <button type="button" className="button secondary compact" onClick={() => setManaging(l)}>
+                    ) : myRooms.has(l.id) ? (
+                      <button type="button" className="button secondary compact" onClick={() => setManaging(myRooms.get(l.id))}>
                         {l.status === 'COMPLETED' ? 'Xem đội và đánh giá' : 'Trạng thái tham gia'}
                       </button>
                     ) : (

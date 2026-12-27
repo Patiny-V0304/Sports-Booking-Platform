@@ -2,6 +2,7 @@ package com.sportsplatform.matchmaking.controller;
 
 import com.sportsplatform.common.dto.ApiResponse;
 import com.sportsplatform.common.enums.SportTypeEnum;
+import com.sportsplatform.matchmaking.dto.PublicLobby;
 import com.sportsplatform.matchmaking.dto.CreateLobbyRequest;
 import com.sportsplatform.matchmaking.dto.PostMatchReviewRequest;
 import com.sportsplatform.matchmaking.entity.LobbyMember;
@@ -34,16 +35,17 @@ public class MatchmakingController {
     }
 
     @GetMapping("/lobbies/{id}/members/me")
-    public ApiResponse<LobbyMember> myMembership(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
-        return ApiResponse.success("Trạng thái tham gia phòng", matchmakingService.getMyMembership(userId, id));
+    public ResponseEntity<ApiResponse<LobbyMember>> myMembership(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.success("Trạng thái tham gia phòng", matchmakingService.getMyMembership(userId, id)));
     }
 
     // 1. Xem danh sách phòng ghép kèo đang mở (Public cho cả Guest và Player)
     @GetMapping("/lobbies")
-    public ResponseEntity<ApiResponse<List<TeamLobby>>> getOpenLobbies(
+    public ResponseEntity<ApiResponse<List<PublicLobby>>> getOpenLobbies(
             @RequestParam(required = false) SportTypeEnum sportType) {
         return ResponseEntity.ok(ApiResponse.success("Danh sách phòng ghép kèo đang mở",
-                matchmakingService.getOpenLobbies(sportType)));
+                matchmakingService.getOpenLobbies(sportType).stream().map(PublicLobby::from).toList()));
     }
 
     // 2. Chủ phòng (Host) tạo phòng ghép kèo từ đơn đặt sân

@@ -130,6 +130,7 @@ public class MatchmakingService {
         var member = lobbyMemberRepository.findByLobbyIdAndUserId(lobbyId, userId)
                 .orElseThrow(() -> new IllegalArgumentException("Bạn chưa tham gia phòng này"));
         var lobby = member.getLobby();
+        member.setHostVietqrUrl(null);
         if ("APPROVED".equals(member.getJoinStatus()) && "UNPAID".equals(member.getPaymentStatus())
                 && lobby.getShareAmountPerPerson().signum() > 0 && isActive(lobby)) {
             member.setHostVietqrUrl(lobby.getHostVietqrUrl());

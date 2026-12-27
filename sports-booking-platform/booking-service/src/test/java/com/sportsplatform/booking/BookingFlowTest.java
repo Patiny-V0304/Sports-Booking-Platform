@@ -511,4 +511,10 @@ class BookingFlowTest {
         assertThat(row.courtId()).isEqualTo(booking.getCourtId());
         assertThat(row.revenueSettled()).isFalse();
     }
+
+    @Test void changedTotalIsRejectedBeforeCreatingBooking() {
+        var req = new CreateBookingRequest(slotId, false, null, "Khach", "0901234567", null, new BigDecimal("110000"));
+        assertThatThrownBy(() -> service.createBooking(player, req)).isInstanceOf(IllegalStateException.class);
+        assertThat(bookings.count()).isZero();
+    }
 }
