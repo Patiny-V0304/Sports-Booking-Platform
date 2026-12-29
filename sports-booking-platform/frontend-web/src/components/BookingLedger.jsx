@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { isDemo } from '../api/client';
 import { bookingAmounts, ownerActionAvailable } from '../api/payment-state.js';
-import { STATUS, bookingNotice, dateLabel, timeLabel, money, normalizeText } from '../api/domain';
+import { STATUS, ticketLabel, bookingNotice, dateLabel, timeLabel, money, normalizeText } from '../api/domain';
 import { ErrorState, EmptyState, Loading } from './ui';
 import OwnerBookingAction from './OwnerBookingAction';
 
@@ -74,7 +74,7 @@ export default function BookingLedger({bookings, rows, initialDay = '', initialS
                   </td>
                   <td>
                     <span className={`status-badge status-${b.status.toLowerCase()}`}>
-                      {STATUS[b.status]}
+                      {ticketLabel(b)}
                     </span>
                     {bookingNotice(b) && <small>{bookingNotice(b)}</small>}
                     {b.status === 'REQUESTED' && waiting.get(b.slotId) > 1 && (

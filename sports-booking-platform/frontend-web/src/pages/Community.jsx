@@ -346,6 +346,11 @@ function MembersModal({ lobby, onClose }) {
   return <Modal title={host ? 'Quản lý đội' : 'Đội của tôi'} onClose={onClose}>
     <div className="ops form-stack">
       <strong>{lobby.facilityName} · {roomStates[lobby.status]} · {money(lobby.shareAmountPerPerson)}/người</strong>
+      {active && lobby.scheduleChanged && <p className="notice">Lịch mới lúc {timeLabel(lobby.startTime)} ngày {dateLabel(lobby.playDate)}.
+        {!host && ' Nếu không thể tham gia, hãy rời kèo trước giờ chơi. Chủ kèo hoàn lại khoản đã thu.'}</p>}
+      {closed && Number(lobby.shareAmountPerPerson) > 0 && <p className="notice">{host
+        ? 'Hoàn tiền góp cho từng thành viên đã trả và chọn Đã chuyển hoàn.'
+        : 'Chủ kèo hoàn tiền góp riêng với cọc sân. Chỉ xác nhận khi đã nhận đủ.'}</p>}
       {state.loading ? <Loading /> : state.error ? <ErrorState message={state.error} retry={state.reload}/> :
         state.data?.roster.map(m => {
           const self = m.userId === user.userId;

@@ -26,12 +26,19 @@ public class BookingService {
     private final SlotCoordinator slots;
     private final VoucherRepository voucherRepository;
     private final PaymentTransactionRepository paymentTransactionRepository;
+    private final BankTransferOrderRepository bankOrders;
     private final OwnerWalletService wallet;
     private final FacilityClient facilityClient;
     private final IdentityClient identityClient;
     private final com.sportsplatform.booking.messaging.BookingEventPublisher eventPublisher;
     @Value("${app.payment.simulation-enabled:false}") private boolean simulationEnabled;
     private static final BigDecimal FEE_RATE = new BigDecimal("0.10");
+
+    private static void requireLeadTime(SlotLockResponse slot, int minutes) {
+        if (LocalDateTime.of(slot.playDate(), slot.startTime()).isBefore(now().plusMinutes(minutes))) {
+            throw new IllegalStateException("Vui lòng chọn ca bắt đầu sau ít nhất " + minutes + " phút.");
+        }
+    }
 
     @Transactional
     public Map<String, Object> createBooking(UUID bookerId, CreateBookingRequest req) {
@@ -146,20 +153,21 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<Booking> getMyBookings(UUID bookerId) {
-        return bookingRepository.findByBookerIdOrderByCreatedAtDesc(bookerId).stream().map(this::withRefundStatus).toList();
+        return withPaymentStatus(bookingRepository.findByBookerIdOrderByCreatedAtDesc(bookerId));
     }
 
     @Transactional(readOnly = true)
     public List<Booking> getOwnerBookings(UUID actorId, String role, UUID facilityId) {
         requireFacilityManager(actorId, role, facilityId);
-        return bookingRepository.findByFacilityIdOrderByCreatedAtDesc(facilityId);
+        return withPaymentStatus(bookingRepository.findByFacilityIdOrderByCreatedAtDesc(facilityId));
     }
 
     @Transactional(readOnly = true)
     public Booking getMyBooking(UUID actorId, UUID bookingId) {
         Booking booking = getBookingById(bookingId);
         AccessPolicy.requireOwner(actorId, booking.getBookerId());
-        return withRefundStatus(booking);
+        withPaymentStatus(List.of(booking));
+        return booking;
     }
 
     @Transactional(readOnly = true)
@@ -200,6 +208,9 @@ public class BookingService {
         Booking booking = locked(bookingId);
         validateCancellationActor(actorId, role, booking, req.cancelReason());
         CancelPreviewResponse preview = cancellationPreview(booking, req.cancelReason());
+        if (req.expectedRefund() != null && req.expectedRefund().compareTo(preview.estimatedRefundAmount()) != 0) {
+            throw new IllegalStateException("Tiền hoàn đã thay đổi. Vui lòng kiểm tra lại trước khi hủy.");
+        }
         releaseVoucher(booking);
         release(booking);
         booking.setStatus(BookingStatus.CANCELLED);
@@ -226,6 +237,7 @@ public class BookingService {
         UUID reservation = UUID.randomUUID();
         SlotLockResponse slot = facilityClient.lockSlot(newSlotId, bookerId, reservation);
         releaseOnRollback(newSlotId, bookingId, reservation);
+        requireLeadTime(slot, 120);
         if (!slot.facilityId().equals(booking.getFacilityId()) || slot.sportType() != booking.getSportType()
                 || slot.price().compareTo(booking.getCourtPrice()) != 0) {
             throw new IllegalArgumentException("Lịch mới phải cùng cụm sân, môn thể thao và mệnh giá");
@@ -260,10 +272,11 @@ public class BookingService {
         // A retry after confirmation must not send another payment reminder.
         if (booking.getStatus() == BookingStatus.CHECKED_IN) return;
         LocalDateTime now = now();
-        if (booking.getStatus() != BookingStatus.BOOKED || now.isBefore(
-                LocalDateTime.of(booking.getPlayDate(), booking.getStartTime()).minusMinutes(30))
-                || now.isAfter(LocalDateTime.of(booking.getPlayDate(), booking.getEndTime()))) {
-            throw new IllegalStateException("Chỉ check-in từ 30 phút trước đến hết khung giờ đã đặt, với vé đã thanh toán cọc");
+        var start = LocalDateTime.of(booking.getPlayDate(), booking.getStartTime());
+        if (booking.getStatus() != BookingStatus.BOOKED || now.isBefore(start.minusMinutes(30))
+                || !now.isBefore(start.plusMinutes(15))
+                || !now.isBefore(LocalDateTime.of(booking.getPlayDate(), booking.getEndTime()))) {
+            throw new IllegalStateException("Vé đã cọc chỉ được check-in từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca.");
         }
     }
 
@@ -390,10 +403,24 @@ public class BookingService {
 
     private static LocalDateTime now() { return LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")); }
 
-    private Booking withRefundStatus(Booking booking) {
-        var refunds = paymentTransactionRepository.findByBookingIdAndTransactionType(booking.getId(), "REFUND");
-        if (!refunds.isEmpty()) booking.setRefundStatus(refunds.stream().allMatch(p -> "SUCCESS".equals(p.getStatus())) ? "SUCCESS" : "PENDING");
-        return booking;
+    private List<Booking> withPaymentStatus(List<Booking> bookings) {
+        if (bookings.isEmpty()) return bookings;
+        Map<UUID, Booking> byId = new HashMap<>();
+        bookings.forEach(b -> byId.put(b.getId(), b));
+        for (var refund : paymentTransactionRepository.findByBookingIdInAndTransactionType(byId.keySet(), "REFUND")) {
+            var booking = byId.get(refund.getBooking().getId());
+            if (!"PENDING".equals(booking.getRefundStatus())) {
+                booking.setRefundStatus("SUCCESS".equals(refund.getStatus()) ? "SUCCESS" : "PENDING");
+            }
+        }
+        for (var order : bankOrders.findByBookingIdInOrderByCreatedAtAsc(byId.keySet())) {
+            var booking = byId.get(order.getBookingId());
+            String purpose = booking.getStatus() == BookingStatus.CHECKED_IN ? "BALANCE" : "DEPOSIT";
+            if (!purpose.equals(order.getPurpose())) continue;
+            booking.setTransferStatus(order.getStatus());
+            booking.setTransferReviewNote("REJECTED".equals(order.getStatus()) ? order.getReviewNote() : null);
+        }
+        return bookings;
     }
 
     private void releaseOnRollback(UUID slotId, UUID bookingId, UUID reservationId) {
@@ -420,6 +447,7 @@ public class BookingService {
                          BigDecimal deposit, BigDecimal remaining, BigDecimal fee) {}
 
     private Quote calculate(SlotLockResponse slot, String code) {
+        requireLeadTime(slot, 30);
         BigDecimal price = slot.price();
         BigDecimal facilityDiscount = BigDecimal.ZERO, platformDiscount = BigDecimal.ZERO;
         Voucher voucher = null;

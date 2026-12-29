@@ -70,6 +70,53 @@ class BookingFlowTest {
                 target, false, null, "Khách khác", "0901234568", null)).get("booking");
     }
 
+    @Test void rejectsLastMinuteRequestsAndMovingTooCloseToKickoff() {
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusMinutes(29);
+        var near = new SlotLockResponse(UUID.randomUUID(), slot.courtId(), facilityId, "Sân Nhà", "A1",
+                SportTypeEnum.BADMINTON, false, start.toLocalDate(), start.toLocalTime(), start.plusHours(1).toLocalTime(), slot.price());
+        when(facility.getSlot(near.slotId())).thenReturn(near);
+        assertThatThrownBy(() -> otherRequest(near.slotId())).hasMessageContaining("30 phút");
+        var b = create(null);
+        service.simulatePayment(player, b.getId());
+        when(facility.lockSlot(eq(near.slotId()), eq(player), any())).thenReturn(near);
+        assertThatThrownBy(() -> service.rescheduleBooking(player, b.getId(), near.slotId())).hasMessageContaining("120 phút");
+        assertThat(service.getMyBooking(player, b.getId()).getSlotId()).isEqualTo(slotId);
+    }
+
+    @Test void boundaryBetweenCheckInAndNoShowDoesNotOverlap() {
+        var b = readyForCheckIn();
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusMinutes(15);
+        jdbc.update("update bookings set play_date=?, start_time=? where id=?", start.toLocalDate(), start.toLocalTime(), b.getId());
+        assertThatThrownBy(() -> service.verifyQrCheckIn(manager, "FACILITY_MANAGER", b.getQrCheckinToken()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service.markNoShow(manager, "FACILITY_MANAGER", b.getId()).getStatus()).isEqualTo(BookingStatus.NO_SHOW);
+    }
+
+    @Test void staleRefundPreviewDoesNotCancelTheTicket() {
+        var b = create(null);
+        service.simulatePayment(player, b.getId());
+        var preview = service.previewCancellation(player, "PLAYER", b.getId(), "USER_CANCEL");
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusMinutes(119);
+        jdbc.update("update bookings set play_date=?, start_time=? where id=?", start.toLocalDate(), start.toLocalTime(), b.getId());
+        assertThatThrownBy(() -> service.cancelBooking(player, "PLAYER", b.getId(),
+                new CancelBookingRequest("USER_CANCEL", preview.estimatedRefundAmount()))).hasMessageContaining("Tiền hoàn");
+        assertThat(service.getMyBooking(player, b.getId()).getStatus()).isEqualTo(BookingStatus.BOOKED);
+    }
+
+    @Test void reportsAndRejectionsAreVisibleOnTheTicketAndSearchableByAdmin() {
+        var b = create(null);
+        var id = (UUID) bank.create(player, b.getId()).get("orderId");
+        bank.report(player, id);
+        assertThat(service.getMyBookings(player).getFirst().getTransferStatus()).isEqualTo("REPORTED");
+        assertThatThrownBy(() -> bank.lookup("PLAYER", b.getBookingCode())).isInstanceOf(AccessDeniedException.class);
+        bank.review(manager, "ADMIN", id, new BankTransferReview("REJECTED", null, null, "Chưa thấy tiền"));
+        assertThat(bank.lookup("ADMIN", " " + b.getBookingCode().toLowerCase() + " ")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("status", "REJECTED"));
+        assertThat(service.getMyBooking(player, b.getId()).getTransferReviewNote()).isEqualTo("Chưa thấy tiền");
+        bank.report(player, id);
+        assertThat(service.getMyBooking(player, b.getId()).getTransferReviewNote()).isNull();
+    }
+
     @Test void duplicateSubmissionAndConcurrentConfirmationsHaveOneWinner() throws Exception {
         var gate = new java.util.concurrent.CyclicBarrier(2);
         try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
@@ -98,12 +145,12 @@ class BookingFlowTest {
         verify(facility, times(1)).lockSlot(eq(slotId), any(), any());
     }
 
-    @Test void waitingDeadlineIsCappedAtKickoffAndEnforcedBeforeSweep() {
+    @Test void waitingDeadlineStopsTwentyMinutesEarlyAndIsEnforcedBeforeSweep() {
         Booking a = request(null), b = otherRequest(slotId);
         var now = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         assertThat(a.getRequestDeadline()).isEqualTo(a.getCreatedAt().plusMinutes(30));
         jdbc.update("update bookings set created_at = ? where id = ?", now.minusMinutes(31), a.getId());
-        jdbc.update("update bookings set play_date = ?, start_time = ? where id = ?", now.toLocalDate(), now.toLocalTime(), b.getId());
+        jdbc.update("update bookings set play_date = ?, start_time = ? where id = ?", now.plusMinutes(19).toLocalDate(), now.plusMinutes(19).toLocalTime(), b.getId());
         for (var candidate : List.of(a, b)) {
             assertThatThrownBy(() -> service.confirmRequest(manager, "FACILITY_MANAGER", candidate.getId()))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("hết hạn");

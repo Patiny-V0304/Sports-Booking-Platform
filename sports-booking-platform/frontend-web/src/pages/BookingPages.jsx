@@ -34,7 +34,7 @@ import { checkInUrl } from '../api/check-in.js';
 import { api, enrichFacility, isAndroid, isDemo, request } from '../api/client';
 import {
   SPORTS,
-  STATUS,
+  ticketLabel, bookableSlots,
   today,
   addDays,
   dateLabel,
@@ -134,7 +134,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const schedule = useLoad(async () => ({ date, slots: await api.slots(id, date) }),
     [id, date, version], { pollInterval: 10000 });
   // Never show or submit slots from the last day while the new request starts.
-  const slots = schedule.data?.date === date ? schedule.data.slots : [];
+  const slots = schedule.data?.date === date ? bookableSlots(schedule.data.slots, rescheduleId ? 120 : 30) : [];
   const loadingSlots = schedule.loading || schedule.data?.date !== date;
 
   function chooseDate(day) {
@@ -322,7 +322,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
         {rescheduleId && (
           <div className="notice" style={{ marginTop: 0 }}>
             <Info size={18} />
-            <span>Bạn đang đổi lịch cho vé cũ. Vui lòng chọn một khung giờ trống <strong>cùng cụm sân, cùng bộ môn và cùng mức giá</strong>.</span>
+            <span>Bạn đang đổi lịch cho vé cũ. Ca mới phải cách hiện tại ít nhất 2 tiếng. Chọn khung giờ trống <strong>cùng cụm sân, cùng bộ môn và cùng mức giá</strong>.</span>
           </div>
         )}
 
@@ -489,6 +489,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                                 : s.status === 'BOOKED'
                                 ? 'Đã kín'
                                 : s.status === 'MAINTENANCE' ? 'Bảo trì'
+                                : s.status === 'TOO_SOON' ? 'Quá sát giờ'
                                 : s.status === 'UNAVAILABLE'
                                 ? 'Đã qua giờ'
                                 : money(s.price)}
@@ -731,7 +732,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 
             <p className="sidebar-trust">
               <ShieldCheck size={15} />
-              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : rescheduleId ? 'Chỉ đổi lịch một lần' : 'Chờ tối đa 30 phút hoặc đến giờ chơi. Sân chỉ được giữ khi chủ sân xác nhận.'}</span>
+              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : rescheduleId ? 'Chỉ đổi lịch một lần' : 'Đặt trước ít nhất 30 phút. Chủ sân có tối đa 30 phút để xác nhận, chậm nhất 20 phút trước giờ chơi.'}</span>
             </p>
             {voucher && (
               <p className="small muted" style={{ textAlign: 'center', marginTop: 6, marginBottom: 0 }}>
@@ -853,7 +854,7 @@ export function BookingsPage() {
                 <div className="booking-row-content">
                   <div className="booking-row-heading">
                     <span className="tag-sport">{SPORTS[b.sportType] || 'Thể thao'}</span>
-                    <span className={`status-badge status-${b.status.toLowerCase()}`}>{STATUS[b.status]}</span>
+                    <span className={`status-badge status-${b.status.toLowerCase()}`}>{ticketLabel(b)}</span>
                   </div>
                   <h2>{b.facilityName || 'Cụm sân đã chọn'}</h2>
                   {b.status === 'COMPLETED' && byBooking.has(b.id) && (
@@ -907,7 +908,13 @@ export function BookingsPage() {
                       Chọn lại ca
                     </Link>
                   )}
-                  {b.status === 'CHECKED_IN' && (
+                  {['PENDING', 'CHECKED_IN'].includes(b.status) && ['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
+                    <>
+                      <small role="status">{b.transferStatus === 'REPORTED' ? 'Đã báo chuyển khoản. Bạn không cần chuyển thêm.' : b.transferReviewNote}</small>
+                      <button type="button" className="button secondary compact" onClick={() => openPayment(b)}>Xem giao dịch</button>
+                    </>
+                  )}
+                  {b.status === 'CHECKED_IN' && !['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
                     Number(b.balancePaid || 0) < Number(b.remainingAmount) ? (
                       <>
                       <small role="status">Chủ sân đã xác nhận bạn đến sân. Vui lòng thanh toán phần còn lại.</small>
@@ -933,7 +940,7 @@ export function BookingsPage() {
                       to={'/chu-san/dat-san?' + new URLSearchParams({san:b.facilityId, ngay:b.playDate})}
                       onClick={() => login({...demoUser, role:OWNER})}>Xử lý với vai trò chủ sân mẫu</Link>
                   )}
-                  {b.status === 'PENDING' && (
+                  {b.status === 'PENDING' && !['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
                     <button type="button" className="button primary compact" onClick={() => openPayment(b)}>
                       Đặt cọc 40.000đ
                     </button>
@@ -967,7 +974,7 @@ export function BookingsPage() {
           <ShieldCheck size={22} />
           <p>
             <strong>Quy chế hoàn cọc &amp; đổi giờ rõ ràng</strong>
-            Hệ thống tính trước tỷ lệ hoàn cọc ngay trước khi bạn bấm hủy. Báo hủy trước tối thiểu 2 tiếng được hoàn 100% cọc; báo muộn hơn mất cọc. Chủ sân hủy hoàn 100% cọc. Hỗ trợ đổi lịch miễn phí 1 lần trước giờ chơi ít nhất 2 tiếng.
+            Hệ thống tính trước tỷ lệ hoàn cọc ngay trước khi bạn bấm hủy. Báo hủy trước tối thiểu 2 tiếng được hoàn 100% cọc; báo muộn hơn mất cọc. Chủ sân hủy hoàn 100% cọc. Đổi một lần khi cả ca cũ và ca mới đều còn ít nhất 2 tiếng.
           </p>
         </div>
 
@@ -986,11 +993,12 @@ function CancelModal({ booking, onClose }) {
   async function cancel() {
     setBusy(true);
     try {
-      await api.cancel(booking.id);
+      await api.cancel(booking.id, resource.data.estimatedRefundAmount);
       refresh();
       onClose();
       notify('Đã hủy vé sân. Khoản hoàn cọc (nếu có) đã được chuyển sang hàng đợi xử lý.');
     } catch (e) {
+      resource.reload();
       notify(e.message, true);
     } finally {
       setBusy(false);

@@ -22,7 +22,7 @@ export default function CheckInPage() {
   return <div className="container page-body checkin-page">
     <span className="section-kicker">ĐÓN KHÁCH TẠI SÂN</span>
     <h1>Xác nhận check-in</h1>
-    <p>Quét QR trên vé bằng camera điện thoại để mở trang này. Check-in mở từ 30 phút trước giờ chơi đến khi kết thúc ca.</p>
+    <p>Quét QR trên vé bằng camera điện thoại để mở trang này. Check-in mở từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca.</p>
     {!user ? <EmptyState title="Đăng nhập tài khoản chủ sân" description="Đăng nhập để kiểm tra vé và xác nhận khách đã đến sân. Mã vé được giữ trong trang này sau đăng nhập.">
       <button className="button primary" onClick={openAuth}>Đăng nhập</button>
     </EmptyState> : !allowed ? <EmptyState title="Tài khoản không có quyền check-in" description="Vui lòng sử dụng tài khoản chủ sân quản lý cụm sân trên vé.">

@@ -39,10 +39,10 @@ export default function PaymentReminders() {
       <Bell size={19} />{count > 0 && <span className="payment-reminder-count">{count}</span>}
     </button>
     {open && <Modal title="Thông báo" onClose={() => setOpen(false)}>
-      <p className="muted">Vé cập nhật mỗi 10 giây, kèo mỗi 20 giây. Nhắc thanh toán được giữ đến khi xác minh.</p>
+      <p className="muted">Vé cập nhật mỗi 10 giây, kèo mỗi 20 giây. Sau khi báo chuyển, hãy chờ kết quả đối soát.</p>
       {resource.loading ? <Loading /> : resource.error ? <ErrorState message={resource.error} retry={resource.reload} /> : <>
         {resource.refreshError && <p className="form-error" role="alert">{resource.refreshError}<button className="text-button" onClick={resource.reload}>Thử lại</button></p>}
-        {!reminders.length && <p>Không có khoản thanh toán còn lại đang chờ.</p>}
+        {!reminders.length && <p>Không có khoản cần thanh toán ngay.</p>}
         {reminders.map(booking => <article className="payment-reminder" key={booking.id}>
           <h3>Chủ sân đã xác nhận bạn đến sân</h3>
           <p>{booking.facilityName} · {booking.courtName}<br />{dateLabel(booking.playDate)} · {timeLabel(booking.startTime)}–{timeLabel(booking.endTime)}</p>

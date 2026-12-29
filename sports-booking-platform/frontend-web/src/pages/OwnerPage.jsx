@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api, isAndroid, isDemo } from '../api/client';
 import { demoFacilities, demoUser } from '../api/demo';
-import { bookingStatus, dateLabel, timeLabel, today, STATUS } from '../api/domain';
+import { bookingStatus, dateLabel, timeLabel, today, ticketLabel, STATUS } from '../api/domain';
 import { venueUrl } from '../api/venue-url';
 import { useApp } from '../context';
 import { Brand, useLoad, Loading, ErrorState, EmptyState } from '../components/ui';
@@ -138,7 +138,7 @@ function OwnerOverview({rows,url,error}) {
     <div className="desk-stats">
       {[
         ['REQUESTED',Clock3,'Chờ xác nhận',count('REQUESTED'),'Tất cả ngày chơi'],
-        ['PENDING',ClipboardList,'Chờ đặt cọc',count('PENDING'),'Đã giữ chỗ cho khách'],
+        ['PENDING',ClipboardList,'Chờ cọc hoặc đối soát',count('PENDING'),'Đã giữ chỗ cho khách'],
         ['',CalendarDays,'Lịch hôm nay',daily.length, dateLabel(day,{weekday:'long',year:'numeric'})],
         ['CHECKED_IN',UsersRound,'Đã check-in',count('CHECKED_IN'),'Chưa hoàn tất ca'],
       ].map(([key,Icon,label,number,detail]) =>
@@ -152,7 +152,7 @@ function OwnerOverview({rows,url,error}) {
         {daily.length ? daily.map(b => <div className="desk-row" key={b.id}>
           <strong>{timeLabel(b.startTime)} – {timeLabel(b.endTime)}</strong>
           <span>{b.courtName}<small>{b.contactName || b.bookingCode}</small></span>
-          <b className={'status-badge status-'+b.status.toLowerCase()}>{STATUS[b.status]}</b>
+          <b className={'status-badge status-'+b.status.toLowerCase()}>{ticketLabel(b)}</b>
         </div>) : <div className="desk-empty"><CalendarDays size={26}/>Chưa có ca đã đặt hôm nay.</div>}
         <Link className="desk-more" to={url('lich-san')}>Quản lý lịch và giá <ArrowRight size={16}/></Link>
       </section>

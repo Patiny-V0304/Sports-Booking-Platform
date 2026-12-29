@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, UUID> {
+    java.util.List<PaymentTransaction> findByBookingIdInAndTransactionType(java.util.Collection<UUID> ids, String type);
     java.util.List<PaymentTransaction> findByTransactionTypeAndGatewayNameAndStatus(String type, String gateway, String status);
     java.util.List<PaymentTransaction> findByBookingIdAndTransactionType(UUID bookingId, String type);
     java.util.List<PaymentTransaction> findByBookingIdAndTransactionTypeAndStatus(UUID bookingId, String type, String status);

@@ -60,7 +60,11 @@ public class BookingController {
     }
 
     @GetMapping("/admin/bank-transfers")
-    public ApiResponse<List<Map<String,Object>>> pendingTransfers(@RequestHeader("X-User-Role") String role) {
+    public ApiResponse<List<Map<String,Object>>> pendingTransfers(@RequestHeader("X-User-Role") String role,
+            @RequestParam(required = false) String bookingCode) {
+        if (bookingCode != null && !bookingCode.isBlank()) {
+            return ApiResponse.success("Giao dịch theo mã vé", bank.lookup(role, bookingCode));
+        }
         return ApiResponse.success("Chuyển khoản chờ duyệt", bank.pending(role));
     }
 

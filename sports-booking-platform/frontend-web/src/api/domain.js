@@ -22,11 +22,31 @@ export function isDateString(value) {
   return Number.isFinite(date.getTime()) && `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` === value;
 }
 export const createdAtMillis = value => Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value || '') ? value : `${value}+07:00`);
+export function hasLeadTime(slot, minutes, now = Date.now()) {
+  const start = createdAtMillis(`${slot.playDate}T${slot.startTime}`);
+  return start >= now + minutes * 60000;
+}
+
+export function bookableSlots(slots, minutes = 30, now = Date.now()) {
+  return slots.map(s => s.status === 'AVAILABLE' && s.playDate && !hasLeadTime(s, minutes, now)
+    ? { ...s, status: 'TOO_SOON' } : s);
+}
+
+export function ticketLabel(b) {
+  if (['PENDING', 'CHECKED_IN'].includes(b.status)) {
+    const item = b.status === 'PENDING' ? 'cọc' : 'phần còn lại';
+    if (b.transferStatus === 'REPORTED') return 'Đang đối soát ' + item;
+    if (b.transferStatus === 'REJECTED') return 'Chưa xác nhận ' + item;
+  }
+  return STATUS[b.status];
+}
+
 export function requestDeadlineMillis(booking) {
   if (booking.requestDeadline) return createdAtMillis(booking.requestDeadline);
   const start = createdAtMillis(`${booking.playDate}T${booking.startTime}`);
   const created = createdAtMillis(booking.createdAt);
-  return Number.isFinite(created) ? Math.min(start, created + 30 * 60000) : start;
+  const cutoff = start - 20 * 60000;
+  return Number.isFinite(created) ? Math.min(cutoff, created + 30 * 60000) : cutoff;
 }
 
 export function bookingStatus(booking, now = Date.now()) {
@@ -59,7 +79,7 @@ export function filterFacilities(facilities, filters) {
   const area = normalizeText(filters.area || '').replace(/^tp /, '');
   return facilities.map(f => {
     if (!Array.isArray(f.slots)) return f;
-    const slots = f.slots.filter(s => (!filters.sport || s.sportType === filters.sport)
+    const slots = bookableSlots(f.slots).filter(s => (!filters.sport || s.sportType === filters.sport)
       && (!filters.time || s.startTime.slice(0, 5) >= filters.time)
       && (!filters.maxPrice || Number(s.price) <= Number(filters.maxPrice)));
     const prices = slots.filter(s => s.status === 'AVAILABLE').map(s => Number(s.price)).filter(Number.isFinite);

@@ -29,6 +29,8 @@ test('hosts receive payment reminders only after check-in and until verified bal
   assert.deepEqual(balanceReminders([{ ...booking, status: 'BOOKED' }]), []);
   const checkedIn = { ...booking, status: 'CHECKED_IN' };
   assert.deepEqual(balanceReminders([checkedIn]), [checkedIn]);
+  for (const transferStatus of ['REPORTED','REJECTED'])
+    assert.deepEqual(balanceReminders([{ ...checkedIn, transferStatus }]), []);
   assert.deepEqual(balanceReminders(JSON.parse(JSON.stringify([checkedIn]))), [checkedIn], 'Reminder survives a fresh load from the server');
   assert.deepEqual(balanceReminders([{ ...checkedIn, balancePaid: 80000 }]), []);
   assert.deepEqual(balanceReminders([{ ...checkedIn, remainingAmount: 0 }]), []);

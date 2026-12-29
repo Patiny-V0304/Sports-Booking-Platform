@@ -9,7 +9,7 @@ Phương án đang sử dụng
 - Triển khai bình thường dùng các biến môi trường trong booking-service/bank.env.example.
 
 Quy tắc đặt sân
-- Mỗi khách được gửi một yêu cầu đang chờ cho mỗi ca. Yêu cầu miễn phí chưa giữ chỗ và hết hạn sau 30 phút hoặc khi ca bắt đầu, tùy mốc nào đến trước.
+- Đặt trước ít nhất 30 phút. Mỗi khách có tối đa một yêu cầu chờ cho mỗi ca. Yêu cầu miễn phí chưa giữ chỗ và hết hạn sau 30 phút chờ hoặc khi còn 20 phút đến giờ chơi, tùy mốc nào đến trước.
 - Khi chủ sân xác nhận, một đơn chuyển sang chờ cọc và các yêu cầu còn lại cùng ca tự đóng. Người chơi xem lý do trong Lịch đặt, mục Lịch sử & đã hủy.
 - Ca chờ cọc hiển thị LOCKED. Khi cọc được xác nhận, trạng thái chuyển sang BOOKED. Sau khi hủy, đổi lịch hoặc hết hạn cọc, hệ thống mở lại ca cũ và thử lại mỗi 15 giây nếu đồng bộ thất bại. Tác vụ dọn đơn quá hạn chạy mỗi 30 giây.
 - Với cơ sở dữ liệu dùng ddl-auto=validate, chạy init-db/migrations/20261217-booking-slots.sql trên booking_db trước khi triển khai. Cập nhật facility-service trước booking-service để hỗ trợ LOCKED.
@@ -21,12 +21,16 @@ Trình bày qua frontend http://127.0.0.1:5173
 3. Người chơi mở lịch đặt, hiển thị QR với số tiền 40.000đ và mã chuyển khoản riêng.
 4. Sau chuyển tiền, người chơi bấm Tôi đã chuyển khoản. Đơn chưa được ghi nhận đã trả tiền.
 5. Hạn đối soát cọc được đặt thành 15 phút tính từ lần báo đầu. Báo lại không kéo dài thêm.
-6. Admin mở Chủ sân -> Duyệt chuyển khoản VietQR, đối chiếu số tiền/nội dung trên sao kê, nhập mã giao dịch thực nhận và duyệt.
-7. Hệ thống xác nhận đặt sân; khách xuất trình QR check-in. Sau check-in khách trả phần còn lại và admin duyệt tương tự.
+6. Admin mở Giao dịch VietQR trong trang quản trị. Xem danh sách chờ hoặc tra mã vé đầy đủ để xem cả lệnh chưa báo, đã duyệt và bị từ chối. Chỉ duyệt lệnh khách đã báo chuyển. Đối chiếu số tiền/nội dung trên sao kê, nhập mã giao dịch thực nhận và duyệt.
+   Nếu từ chối, ghi rõ lý do. Khách xem lý do tại Lịch đặt và có thể yêu cầu kiểm tra lại trong hạn cũ. Khi chờ đối soát, vé hiện Xem giao dịch và ngừng nhắc chuyển tiền.
+7. Hệ thống xác nhận đặt sân. Khách xuất trình QR từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca. Sau check-in khách trả phần còn lại và admin duyệt tương tự.
 8. Sau hết giờ chơi và thu đủ tiền, chủ sân bấm Hoàn tất. Số dư chủ sân được cộng 90% tổng thực thu, admin nhận 10%.
 9. Chủ sân gửi yêu cầu rút; admin chuyển tiền thực tế rồi nhập mã giao dịch xác nhận. Phần tiền chờ rút được giữ riêng.
 
 Hủy và hoàn
+- Khi số tiền hoàn thay đổi từ lúc xem trước đến lúc bấm hủy trên web, hệ thống giữ vé và yêu cầu khách xác nhận lại.
+- Đổi lịch một lần khi cả hai ca còn ít nhất 2 giờ, cùng cụm sân, môn và giá gốc. Thành viên nhận thông báo giờ mới và có thể rời đội trước giờ chơi.
+- Hủy vé đóng phòng đang hoạt động. Khi phòng đóng hoặc thành viên đã góp rời đội, chủ phòng chuyển hoàn tiền góp và thành viên xác nhận nhận đủ. Khoản này tách riêng với cọc sân do admin hoàn.
 - Khách hủy trước ít nhất 2 tiếng hoặc chủ sân hủy: ghi nhận yêu cầu hoàn đủ cọc.
 - Khách hủy muộn/vắng mặt: cọc chia 20.000đ cho chủ sân, 20.000đ cho admin.
 - Admin xem Hoàn tiền cho khách, liên hệ khách lấy tài khoản nhận hoàn, chuyển khoản rồi nhập mã giao dịch hoàn.

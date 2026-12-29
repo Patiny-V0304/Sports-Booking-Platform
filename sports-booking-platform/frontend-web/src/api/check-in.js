@@ -22,5 +22,5 @@ export function checkInUrl(token, origin) {
 
 // The booking record keeps reminders available across reloads until payment is verified.
 export function balanceReminders(bookings) {
-  return bookings.filter(b => b.status === 'CHECKED_IN' && bookingAmounts(b).due > 0);
+  return bookings.filter(b => b.status === 'CHECKED_IN' && !['REPORTED', 'REJECTED'].includes(b.transferStatus) && bookingAmounts(b).due > 0);
 }

@@ -1,6 +1,7 @@
 package com.sportsplatform.booking.service;
 
 import com.sportsplatform.booking.repository.*;
+import com.sportsplatform.booking.entity.Booking;
 import com.sportsplatform.booking.messaging.RabbitMqConfig;
 import com.sportsplatform.common.dto.BookingEventPayload;
 import com.sportsplatform.common.enums.BookingStatus;
@@ -22,8 +23,9 @@ public class BookingMaintenance {
     @Scheduled(fixedDelay = 30000, initialDelay = 30000)
     public void expireReservations() {
         var now = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-        bookings.expireRequests(now.minusMinutes(com.sportsplatform.booking.entity.Booking.REQUEST_MINUTES),
-                now.toLocalDate(), now.toLocalTime());
+        var cutoff = now.plusMinutes(Booking.CONFIRM_LEAD_MINUTES);
+        bookings.expireRequests(now.minusMinutes(Booking.REQUEST_MINUTES),
+                cutoff.toLocalDate(), cutoff.toLocalTime());
         for (var booking : bookings.findByStatusAndDepositDeadlineBefore(BookingStatus.PENDING, now)) {
             try { service.expirePendingBooking(booking.getId()); }
             catch (RuntimeException ex) { log.warn("Cannot expire booking {}; will retry", booking.getId(), ex); }

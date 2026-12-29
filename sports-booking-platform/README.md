@@ -18,6 +18,28 @@ mvn package -DskipTests
 
 Các test dùng H2, không cần khởi động Docker. Kiểm thử giữ chỗ chạy hai transaction đồng thời; Redis và client liên dịch vụ trong các bài kiểm tra này được mock. Xem [báo cáo rà soát backend](docs/backend-review.md) để biết giới hạn.
 
+### Năm kịch bản demo môn học
+
+Sau khi bật Docker Desktop, chạy tại thư mục `sports-booking-platform` trong PowerShell.
+
+```powershell
+./scripts/start-simulation.ps1 -Build
+python scripts/check-simulation.py --check-coursework
+./scripts/stop-simulation.ps1
+```
+
+Lệnh kiểm tra chỉ chạy với môi trường mô phỏng có xác minh chữ ký phiên. Nó tạo tài khoản mẫu nếu thiếu, dùng sân kỹ thuật, rút ngắn hạn của các đơn vừa tạo và giữ dữ liệu thử sau khi dừng. Không chuyển tiền thật. Nếu vừa đóng gói bằng `mvn package`, có thể bỏ `-Build`.
+
+| Kịch bản | Kết quả cần quan sát |
+| --- | --- |
+| Hai khách cùng gửi yêu cầu, chủ sân xác nhận đồng thời | Một đơn chờ cọc, một đơn hết hiệu lực. Ca chỉ bị giữ một lần. |
+| Khách không cọc | Đơn hết hạn, ca tự mở lại. |
+| Khách báo chuyển, admin duyệt hai lần sau hạn | Tra đúng giao dịch theo mã vé, chỉ một khoản hoàn 40.000đ, vé vẫn hết hạn. |
+| Đổi lịch khi thành viên đã góp tiền | Ca cũ mở lại, ca mới đã đặt. Thành viên thấy giờ mới qua RabbitMQ, có thể rời đội và xác nhận nhận lại tiền góp. |
+| Chủ sân hủy vé đã cọc | Phòng chuyển sang CANCELLED. Admin hoàn cọc cho khách, chủ phòng hoàn tiền góp cho thành viên. |
+
+Ngày 29/12/2026, cả 30 bước kiểm tra trong năm kịch bản đều đạt. Kết quả này tính riêng với 104 kiểm thử Java, 68 kiểm thử web và 66 lần kiểm tra kết xuất giao diện. Xem [phụ lục kiểm thử](../So-do-va-kiem-thu-San-Nha.zip).
+
 ## Chạy backend local
 
 Khởi động Docker Desktop trước, sau đó:
@@ -50,9 +72,13 @@ DB local dùng tài khoản `postgres`, mật khẩu `password123`; Compose ch�
 
 ### Đặt sân, thanh toán VietQR và số dư chủ sân
 
-Khách gửi yêu cầu miễn phí kèm thông tin liên hệ. Chủ sân gọi xác nhận, sau đó giữ sân 5 phút chờ cọc cố định **40.000đ**. Khách quét VietQR và báo đã chuyển. Hạn đối soát cọc là 15 phút tính từ lần báo đầu. Admin kiểm tra sao kê rồi xác nhận cọc. Sau check-in, khách thanh toán phần còn lại qua VietQR và admin duyệt tương tự. Lượt chơi hoàn tất được quyết toán **90% cho chủ sân, 10% cho admin**.
+Khách gửi yêu cầu miễn phí trước giờ chơi ít nhất 30 phút. Hạn chờ chủ sân là mốc sớm hơn giữa 30 phút sau khi gửi và 20 phút trước giờ chơi. Ví dụ, yêu cầu lúc 17h30 cho ca 18h hết hạn lúc 17h40. Sân vẫn trống trong lúc chờ. Chủ sân gọi xác nhận, sau đó giữ sân 5 phút chờ cọc cố định **40.000đ**. Khách quét VietQR và báo đã chuyển. Hạn đối soát cọc là 15 phút tính từ lần báo đầu. Admin kiểm tra sao kê rồi xác nhận cọc. Sau check-in, khách thanh toán phần còn lại qua VietQR và admin duyệt tương tự. Lượt chơi hoàn tất được quyết toán **90% cho chủ sân, 10% cho admin**.
 
-Khách hủy trước ít nhất **2 tiếng** hoặc chủ sân hủy: hoàn đủ cọc. Khách hủy muộn/vắng mặt: cọc chia **20.000đ cho chủ sân, 20.000đ cho admin**. Chủ sân yêu cầu rút số dư, admin chuyển tiền thật rồi ghi mã giao dịch.
+Khi khách báo chuyển, vé chuyển sang hiển thị “Đang đối soát” và dừng nhắc thanh toán. Admin có thể tra cứu theo mã vé đầy đủ qua `GET /api/v1/admin/bank-transfers?bookingCode=BK-…`. Chỉ lệnh REPORTED mới được duyệt. Nếu từ chối, admin ghi lý do để khách kiểm tra và báo lại trong hạn cũ.
+
+Vé đã cọc được đổi một lần khi cả ca cũ và mới còn ít nhất 120 phút, cùng cụm sân, môn và giá gốc. Chủ sân nhận khách từ 30 phút trước giờ chơi đến trước phút thứ 15 sau khi bắt đầu, trong thời gian ca còn hiệu lực. Từ phút thứ 15, chủ sân có thể ghi vắng khách chưa nhận sân. Chỉ hoàn tất sau khi hết ca, đã check-in và đã xác minh đủ tiền.
+
+Khách hủy trước ít nhất **2 tiếng** hoặc chủ sân hủy: hoàn đủ cọc. Khách hủy muộn/vắng mặt: cọc chia **20.000đ cho chủ sân, 20.000đ cho admin**. Web gửi kèm `expectedRefund` khi khách hủy. Nếu tiền hoàn thay đổi, hệ thống giữ vé và yêu cầu xác nhận lại. Chủ sân yêu cầu rút số dư, admin chuyển tiền thật rồi ghi mã giao dịch.
 
 Cấu hình ngân hàng theo [booking-service/bank.env.example](booking-service/bank.env.example); hướng dẫn vận hành: [docs/vietqr-manual.txt](docs/vietqr-manual.txt). Backend tạo nội dung VietQR, giao diện hiển thị mã để người chơi quét bằng ứng dụng ngân hàng.
 

@@ -6,7 +6,9 @@ import { useLoad, Modal, Loading, ErrorState } from './ui';
 
 export default function BankReviewPanel() {
   const { version, refresh, notify } = useApp();
-  const queue = useLoad(() => isDemo ? [] : api.pendingBankTransfers(), [version], { pollInterval: isDemo ? 0 : 10000 });
+  const [query, setQuery] = useState('');
+  const [code, setCode] = useState('');
+  const queue = useLoad(() => isDemo ? [] : api.pendingBankTransfers(code), [version, code], { pollInterval: isDemo ? 0 : 10000 });
   const refunds = useLoad(() => isDemo ? [] : api.bankRefunds(), [version], { pollInterval: isDemo ? 0 : 10000 });
   const [selected, setSelected] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function submit(event) {
@@ -27,8 +29,15 @@ export default function BankReviewPanel() {
   }
   return <>
     <section className="panel"><h2>Duyệt chuyển khoản VietQR</h2><p className="muted">Đối chiếu số tiền, nội dung và mã giao dịch trong tài khoản ngân hàng của admin trước khi xác nhận.</p>
+      <form className="inline-actions" onSubmit={e => { e.preventDefault(); setCode(query.trim()); }}>
+        <label>Tra cứu theo mã vé<input type="search" placeholder="BK-…" value={query} maxLength={60} onChange={e => setQuery(e.target.value)} /></label>
+        <button className="button secondary compact">Tra cứu</button>
+        {code && <button type="button" className="text-button" onClick={() => { setQuery(''); setCode(''); }}>Về danh sách chờ</button>}
+      </form>
       <div className="booking-sync"><span>{queue.refreshError || 'Các yêu cầu mới tự cập nhật mỗi 10 giây.'}</span><button type="button" className="text-button" onClick={queue.reload}>Cập nhật</button></div>
-      {queue.loading ? <Loading /> : queue.error ? <ErrorState message={queue.error} retry={queue.reload} /> : !queue.data.length ? <p>Chưa có khách báo chuyển khoản.</p> : queue.data.map(item => <div className="member-item" key={item.orderId}><div><strong>{item.bookingCode} · {item.purpose === 'DEPOSIT' ? 'Tiền cọc' : 'Phần còn lại'} · {money(item.amount)}</strong><small>{item.contactName} · {item.contactPhone}</small><small>Nội dung: {item.reference}</small>{['CANCELLED', 'EXPIRED', 'NO_SHOW'].includes(item.bookingStatus) && <small>Đơn đã đóng: tiền thực nhận sẽ được ghi nhận để hoàn, không đặt lại sân.</small>}</div><button className="button primary compact" onClick={() => { setSelected({ ...item, id: item.orderId }); setError(''); }}>Kiểm tra và duyệt</button></div>)}
+      {queue.loading ? <Loading /> : queue.error ? <ErrorState message={queue.error} retry={queue.reload} /> : !queue.data.length ? <p>{code ? 'Không có giao dịch nào cho mã vé này.' : 'Chưa có khách báo chuyển khoản.'}</p> : queue.data.map(item => <div className="member-item" key={item.orderId}><div><strong>{item.bookingCode} · {item.purpose === 'DEPOSIT' ? 'Tiền cọc' : 'Phần còn lại'} · {money(item.amount)}</strong><small>{item.contactName} · {item.contactPhone}</small><small>Nội dung chuyển khoản {item.reference}</small>
+        <small>{{PENDING:'Chưa báo chuyển', REPORTED:'Chờ đối soát', CONFIRMED:'Đã xác nhận tiền vào', REJECTED:'Chưa xác nhận'}[item.status]}</small>
+        {item.status === 'REJECTED' && <small>{item.reviewNote}</small>}{item.status === 'REPORTED' && ['CANCELLED', 'EXPIRED', 'NO_SHOW'].includes(item.bookingStatus) && <small>Đơn đã đóng: tiền thực nhận sẽ được ghi nhận để hoàn, không đặt lại sân.</small>}</div>{item.status === 'REPORTED' && <button className="button primary compact" onClick={() => { setSelected({ ...item, id: item.orderId }); setError(''); }}>Kiểm tra và duyệt</button>}</div>)}
     </section>
     <section className="panel"><h2>Hoàn tiền cho khách</h2><p className="muted">Liên hệ khách để lấy tài khoản nhận hoàn. Sau khi chuyển khoản hoàn thực tế, nhập mã giao dịch để ghi nhận.</p>
       {refunds.refreshError && <p className="form-error">{refunds.refreshError}</p>}

@@ -2,6 +2,10 @@
 
 Đã đọc cấu hình, controller, DTO, entity, repository, client liên dịch vụ và nghiệp vụ của cả 5 service cùng common-library. Báo cáo này phân biệt lỗi đã sửa với phần cần kiểm tra khi có hạ tầng thật.
 
+## Kiểm tra bổ sung ngày 29/12/2026
+
+Đã đóng gói bằng `mvn package` với 104 kiểm thử Java đạt, chạy 68 kiểm thử web, build Vite và 66 lần kiểm tra kết xuất thành công. Lệnh `python scripts/check-simulation.py --check-coursework` đã chạy qua Gateway với PostgreSQL, Redis và RabbitMQ riêng. Cả 30 bước trong [năm kịch bản](../README.md#năm-kịch-bản-demo-môn-học) đều đạt. Chưa thử ngắt mạng hoặc dừng tiến trình giữa giao dịch. Các phần ghi ngày cũ dưới đây mô tả kết quả của từng đợt trước.
+
 ## Các lỗi đã sửa
 
 | Khu vực | Thay đổi |
@@ -38,7 +42,7 @@ Khi cập nhật luồng VietQR ngày 26/12/2026, `mvn clean package` chạy th�
 
 - VietQR yêu cầu quản trị viên đối chiếu sao kê trước khi duyệt tiền vào hoặc xác nhận đã hoàn. Trước khi triển khai, cần kiểm tra tài khoản nhận, tắt chế độ mô phỏng và đối soát các khoản đang chờ.
 - Giao dịch HTTP giữa nhiều service không phải distributed transaction. Đã thêm kiểm tra reservation, bù giải phóng khi rollback và idempotency ở các điểm chính; lỗi mạng/tiến trình chết giữa hai lần ghi ở các service vẫn cần đối soát/saga cho môi trường sản xuất.
-- Outbox cung cấp gửi lại, có thể gửi trùng; consumer phải tiếp tục giữ tính idempotent. Chưa có kiểm thử RabbitMQ thật hoặc chính sách lưu trữ/dọn outbox dài hạn.
+- Outbox cung cấp gửi lại, có thể gửi trùng; consumer phải tiếp tục giữ tính idempotent. Đã kiểm tra đồng bộ phòng qua RabbitMQ khi đổi lịch và hủy. Cần thử sự cố broker và thống nhất chính sách dọn outbox.
 - Profile local dùng `ddl-auto=update`. Profile prod dùng `validate`; cần chuẩn bị migration/schema, backfill dữ liệu cũ có reservation/name/sport còn null và kiểm thử trên PostgreSQL trước khi chuyển profile.
 - Khóa nội bộ/JWT mặc định chỉ dành cho máy phát triển. Profile prod yêu cầu biến môi trường riêng. Cần quản lý secrets, TLS, giới hạn tốc độ đăng nhập và cơ chế thu hồi JWT trước khi công khai hệ thống.
 

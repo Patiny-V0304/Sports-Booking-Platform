@@ -21,3 +21,18 @@ test('a changed schedule notifies team members without duplicating the host book
   assert.equal(moved({...l,myJoinStatus:'LEFT'},'guest'),false);
   assert.equal(moved({...l,status:'CANCELLED'},'guest'),false);
 });
+
+test('a reported transfer replaces the deposit reminder and a rejection explains why', () => {
+  const b = {id:2, status:'PENDING', transferStatus:'REPORTED'};
+  assert.deepEqual(alertsFor([b], [], 'me').map(a=>a.id), ['b-2-review-PENDING']);
+  assert.match(alertsFor([{...b,transferStatus:'REJECTED',transferReviewNote:'Sai nội dung'}], [], 'me')[0].title, /Sai nội dung/);
+});
+
+test('a paid member can follow refunds after leaving or cancellation, separately from the host', () => {
+  const lobby = {id:3, hostId:'host', myPaymentStatus:'PAID', status:'CANCELLED', myJoinStatus:'APPROVED'};
+  const due = (l, user) => alertsFor([], [l], user).some(a=>a.id==='l-3-due');
+  assert.equal(due(lobby,'guest'), true);
+  assert.equal(due(lobby,'host'), false);
+  assert.equal(due({...lobby,status:'OPEN',myJoinStatus:'LEFT'},'guest'), true);
+  assert.equal(due({...lobby,myPaymentStatus:'REFUNDED'},'guest'), false);
+});

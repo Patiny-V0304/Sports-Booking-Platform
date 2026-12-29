@@ -1,4 +1,4 @@
-import { today, addDays, bookingStatus, cancelPreview } from './domain.js';
+import { today, addDays, bookingStatus, cancelPreview, hasLeadTime } from './domain.js';
 import { ownerActionAvailable } from './payment-state.js';
 
 import { venues, courtNames, hours, priceAt } from './venues.js';
@@ -21,8 +21,8 @@ function checkInBooking(token) {
   if (b.status === 'CHECKED_IN') return b;
   const start = Date.parse(`${b.playDate}T${b.startTime}+07:00`);
   const end = Date.parse(`${b.playDate}T${b.endTime}+07:00`);
-  if (b.status !== 'BOOKED' || Date.now() < start - 30 * 60000 || Date.now() > end)
-    throw new Error('Chỉ check-in từ 30 phút trước đến hết khung giờ đã đặt, với vé đã thanh toán cọc.');
+  if (b.status !== 'BOOKED' || Date.now() < start - 30 * 60000 || Date.now() >= Math.min(end, start + 15 * 60000))
+    throw new Error('Chỉ check-in từ 30 phút trước đến trước phút thứ 15 của ca, với vé đã thanh toán cọc.');
   return b;
 }
 export const demoUser = { userId: 'demo-player', fullName: 'Minh Anh', role: 'PLAYER', reliabilityScore: 100, accessToken: 'DEMO_ONLY' };
@@ -92,6 +92,7 @@ export const demo = {
   createBooking: async (request, user, facility, day) => {
     const slot = demoSlots(facility.id, day).find(s => s.slotId === request.slotId);
     if (!slot || slot.status !== 'AVAILABLE') throw new Error('Khung giờ không còn trống. Vui lòng chọn lại.');
+    if (!hasLeadTime(slot, 30)) throw new Error('Vui lòng đặt trước ít nhất 30 phút.');
     if (request.voucherCode) throw new Error('Bản trải nghiệm chưa có mã ưu đãi này. Vui lòng bỏ mã để tiếp tục.');
     const booking = { ...slot, id: crypto.randomUUID(), bookingCode: `SN-${Date.now().toString().slice(-7)}`, slotId: slot.slotId,
       bookerId: user.userId, facilityId: facility.id, facilityName: facility.name, sportType: slot.sportType, courtPrice: slot.price,
@@ -120,7 +121,9 @@ export const demo = {
   ownerCancel: async id => {
     const data = read(), b = data.bookings.find(x => x.id === id);
     if (!b || !['REQUESTED', 'PENDING', 'BOOKED'].includes(bookingStatus(b))) throw new Error('Đơn không còn có thể hủy.');
-    b.refundAmount = b.depositPaid || 0; b.status = 'CANCELLED'; write(data); return b;
+    b.refundAmount = b.depositPaid || 0; b.status = 'CANCELLED';
+    for (const l of data.lobbies.filter(l => l.bookingId === id)) l.status = 'CANCELLED';
+    write(data); return b;
   },
   pay: async id => {
     const data = read(), b = data.bookings.find(x => x.id === id);
@@ -130,26 +133,29 @@ export const demo = {
     b.status = 'BOOKED'; b.depositPaid = b.depositAmount; write(data); return b;
   },
   cancelPreview: async (id, reason) => { const b = read().bookings.find(x => x.id === id); if (!b) throw new Error('Không tìm thấy đơn.'); return reason === 'OWNER_CANCEL' ? { refundPercentage: b.depositPaid ? 100 : 0, estimatedRefundAmount: b.depositPaid || 0 } : cancelPreview(b); },
-  cancel: async id => {
+  cancel: async (id, expectedRefund) => {
     const data = read(), b = data.bookings.find(x => x.id === id);
     if (!b || !['REQUESTED', 'PENDING', 'BOOKED'].includes(bookingStatus(b))) throw new Error('Đơn không còn có thể hủy.');
+    if (expectedRefund != null && expectedRefund !== cancelPreview(b).estimatedRefundAmount)
+      throw new Error('Tiền hoàn đã thay đổi. Vui lòng kiểm tra lại trước khi hủy.');
     b.refundAmount = cancelPreview(b).estimatedRefundAmount; b.status = 'CANCELLED';
-    data.lobbies = data.lobbies.filter(l => l.bookingId !== id); write(data); return b;
+    for (const l of data.lobbies.filter(l => l.bookingId === id)) l.status = 'CANCELLED';
+    write(data); return b;
   },
   reschedule: async (id, slotId, facility, day) => {
     const data = read(), b = data.bookings.find(x => x.id === id);
     if (!b || !cancelPreview(b).canRescheduleInstead) throw new Error('Đơn không đủ điều kiện đổi lịch.');
     const slot = demoSlots(facility.id, day).find(s => s.slotId === slotId);
-    if (!slot || slot.status !== 'AVAILABLE' || slot.price !== b.courtPrice || facility.id !== b.facilityId || slot.sportType !== b.sportType)
-      throw new Error('Chọn ca trống cùng cụm sân, môn và mức giá với lịch cũ.');
+    if (!slot || slot.status !== 'AVAILABLE' || !hasLeadTime(slot, 120) || slot.price !== b.courtPrice || facility.id !== b.facilityId || slot.sportType !== b.sportType)
+      throw new Error('Chọn ca trống sau ít nhất 2 tiếng, cùng cụm sân, môn và giá gốc.');
     closeCompetingRequests(data, slotId);
     Object.assign(b, slot, { slotId, rescheduleCount: 1, status: 'BOOKED' });
     for (const lobby of data.lobbies.filter(l => l.bookingId === id)) {
-      Object.assign(lobby, { playDate: b.playDate, startTime: b.startTime, endTime: b.endTime });
+      Object.assign(lobby, { scheduleChanged: true, playDate: b.playDate, startTime: b.startTime, endTime: b.endTime });
     }
     write(data); return b;
   },
-  lobbies: async () => demoLobbies(),
+  lobbies: async () => demoLobbies().filter(l => l.status === 'OPEN'),
   myMembership: async id => {
     if (!read().joins.includes(id)) throw new Error('Bạn chưa tham gia phòng này.');
     return { joinStatus: 'PENDING_APPROVAL', paymentStatus: 'UNPAID' };
