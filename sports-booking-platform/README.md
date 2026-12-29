@@ -2,6 +2,30 @@
 
 Ứng dụng đặt sân cầu lông, pickleball, bóng bàn và ghép đồng đội. Backend Java 25 / Spring Boot 3.5, Gateway WebFlux, PostgreSQL, Redis, RabbitMQ; frontend React / Vite.
 
+## Chia sẻ bản demo qua HTTPS
+
+Bản dành cho buổi trình bày chạy bốn dịch vụ nghiệp vụ và Gateway trên Docker Compose, cùng PostgreSQL/PostGIS, Redis và RabbitMQ. Nginx phục vụ React và chuyển tiếp API. [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) cung cấp URL HTTPS tạm thời. Máy chủ phải bật, có Internet và Docker đang chạy. Link thay đổi mỗi lần tạo tunnel. Đây là cấu hình trình diễn có mã truy cập, không dùng cho vận hành thật.
+
+Cần Docker Compose v2 trở lên, Python 3.10+, JDK 25, Maven và Node.js có npm. Tại thư mục `sports-booking-platform`, lần đầu cài phụ thuộc giao diện rồi đóng gói và chia sẻ.
+
+```powershell
+npm ci --prefix frontend-web
+python scripts/deploy-demo.py --build --share
+```
+
+Mở `.local/deploy/access.txt` để lấy URL, mã vào trang và tài khoản mẫu. Chỉ chia sẻ với người tham dự. Người có mã có thể dùng cả tài khoản quản trị thử. Không nhập thông tin cá nhân hoặc chuyển tiền thật. Sau 12 giờ, nhập lại mã để tiếp tục.
+
+| Thao tác | Lệnh |
+| --- | --- |
+| Bật lại, dùng bản đã đóng gói và lấy link mới | `python scripts/deploy-demo.py --share` |
+| Kiểm tra lại đường dẫn đang chạy | `python scripts/deploy-demo.py --verify-link` |
+| Kiểm tra React và năm tiến trình Java qua cổng nội bộ | `python scripts/deploy-demo.py --check` |
+| Dừng chia sẻ và toàn bộ container của bản demo | `python scripts/deploy-demo.py --stop` |
+
+Mỗi lần chạy `--share`, script nạp tài khoản mẫu, bổ sung lịch 30 ngày cho 12 cụm sân và kiểm tra đăng nhập trước khi mở tunnel. Docker dùng project riêng `sannha-demo`. Dữ liệu được giữ trong volume sau khi dừng. Giữ tệp `.local/deploy/demo.env` cùng volume, không đưa tệp này lên Git. Muốn đổi mã, dừng demo, thay cả `SN_CODE` và `SN_COOKIE` bằng hai chuỗi hex ngẫu nhiên mới trong tệp đó rồi chạy lại `--share`.
+
+Bản demo chỉ mở Nginx trên `127.0.0.1:18180`. Không dùng dữ liệu thanh toán của máy phát triển, thông tin ngân hàng thật, khóa AI hoặc dịch vụ email bên ngoài. Trợ lý dùng tra cứu cục bộ. Dùng `--build` khi thay đổi mã nguồn. Để chạy bộ kiểm thử năm kịch bản riêng biệt, dùng hướng dẫn mô phỏng ở dưới.
+
 ## Ứng dụng điện thoại
 
 [Sân Nhà cho Android](android-app/README.md) dùng chung giao diện React với web. APK có dữ liệu mẫu để trình bày độc lập và có thể kết nối Gateway qua USB.

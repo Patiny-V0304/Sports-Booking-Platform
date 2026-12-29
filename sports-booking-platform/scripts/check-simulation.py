@@ -76,7 +76,7 @@ def login(email):
     return request("/auth/login", method="POST", body={"phoneOrEmail": email, "password": "SanNha@123456"})["accessToken"]
 
 
-def seed_venues():
+def seed_venues(sql=sql, verify=True):
     catalog = json.loads((ROOT / "frontend-web/src/api/venues.json").read_text(encoding="utf-8"))
     hours = catalog["hours"]
     owners = dict(row.split("|") for row in sql("identity_db", """
@@ -101,6 +101,8 @@ def seed_venues():
         })
     template = (ROOT / "scripts/seed-venues.sql").read_text(encoding="utf-8")
     sql("facility_db", template.replace("__VENUES__", json.dumps(plans).replace("'", "''")))
+    if not verify:
+        return catalog["venues"]
     today = datetime.now(TZ).date()
     for venue, plan in zip(catalog["venues"], plans):
         owner = venue["owner"]
