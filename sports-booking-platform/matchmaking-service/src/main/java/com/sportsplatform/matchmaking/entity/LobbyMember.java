@@ -46,4 +46,7 @@ public class LobbyMember {
 
     @Column(name = "paid_confirmed_at")
     private LocalDateTime paidConfirmedAt;
+
+    @Transient
+    private String hostVietqrUrl;
 }

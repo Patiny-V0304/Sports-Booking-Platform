@@ -1,0 +1,46 @@
+limit_req_zone $binary_remote_addr zone=entry:1m rate=2r/s;
+map $http_authorization $bearer {
+    default "";
+    "~^Bearer " $http_authorization;
+}
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    access_log off;
+    server_tokens off;
+    client_max_body_size 1m;
+    add_header Cache-Control "private, no-store" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    location = /access.html {
+        alias /etc/nginx/access.html;
+    }
+    location = /enter {
+        limit_req zone=entry burst=8 nodelay;
+        if ($request_method != POST) { return 405; }
+        if ($http_x_demo_code != "${SN_CODE}") { return 403; }
+        add_header Set-Cookie "sn_demo=${SN_COOKIE}; Secure; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200";
+        add_header Cache-Control no-store;
+        return 204;
+    }
+    location ^~ /api/v1/internal/ { return 404; }
+    location ^~ /api/ {
+        if ($cookie_sn_demo != "${SN_COOKIE}") { return 403; }
+        proxy_set_header Host gateway:8080;
+        proxy_set_header Origin "";
+        proxy_set_header X-Internal-Key "";
+        proxy_set_header X-User-Id "";
+        proxy_set_header X-User-Role "";
+        proxy_set_header Authorization $bearer;
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $api http://gateway:8080;
+        proxy_pass $api;
+    }
+    location / {
+        if ($cookie_sn_demo != "${SN_COOKIE}") { rewrite ^ /access.html last; }
+        try_files $uri /index.html;
+    }
+}

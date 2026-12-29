@@ -45,10 +45,3 @@ app:
       name: "${PAYMENT_BANK_NAME:}"
       account-number: "${PAYMENT_BANK_ACCOUNT_NUMBER:}"
       account-name: "${PAYMENT_BANK_ACCOUNT_NAME:}"
-    momo:
-      partner-code: "${MOMO_PARTNER_CODE:}"
-      access-key: "${MOMO_ACCESS_KEY:}"
-      secret-key: "${MOMO_SECRET_KEY:}"
-      endpoint: "${MOMO_ENDPOINT:https://test-payment.momo.vn}"
-      ipn-url: "${MOMO_IPN_URL:}"
-      redirect-url: "${MOMO_REDIRECT_URL:}"

@@ -1,0 +1,123 @@
+name: sannha-demo
+x-java: &java
+  image: eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
+  command: ["java", "-Xms64m", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-Duser.timezone=Asia/Ho_Chi_Minh", "-jar", "/app.jar"]
+  networks: [backend]
+  depends_on:
+    postgres: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+    redis: {condition: service_healthy}
+x-app: &app
+  INTERNAL_API_KEY: ${SN_INTERNAL:?}
+  SPRING_PROFILES_ACTIVE: simulation
+  SPRING_JPA_SHOW_SQL: "false"
+  SPRING_DATASOURCE_USERNAME: postgres
+  SPRING_DATASOURCE_PASSWORD: ${SN_DATABASE:?}
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  IDENTITY_SERVICE_URL: http://identity:8081
+  FACILITY_SERVICE_URL: http://facility:8082
+  BOOKING_SERVICE_URL: http://booking:8083
+x-messaging: &messaging
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_USERNAME: sannha
+  SPRING_RABBITMQ_PASSWORD: ${SN_BROKER:?}
+
+services:
+  postgres:
+    image: postgis/postgis:15-3.3-alpine
+    networks: [backend]
+    environment:
+      POSTGRES_PASSWORD: ${SN_DATABASE:?}
+    volumes:
+      - ./init-db/create-multiple-dbs.sql:/docker-entrypoint-initdb.d/create-multiple-dbs.sql:ro
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "matchmaking_db"]
+      interval: 5s
+      retries: 25
+  redis:
+    image: redis:7-alpine
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 25
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    networks: [backend]
+    environment:
+      RABBITMQ_DEFAULT_USER: sannha
+      RABBITMQ_DEFAULT_PASS: ${SN_BROKER:?}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 25
+  identity:
+    <<: *java
+    volumes: ["./identity-service/target/identity-service-1.0.0.jar:/app.jar:ro"]
+    environment:
+      <<: *app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres/identity_db
+      APP_SESSION_SECURE: "true"
+      JWT_SECRET: ${SN_JWT:?}
+  facility:
+    <<: *java
+    volumes: ["./facility-service/target/facility-service-1.0.0.jar:/app.jar:ro"]
+    environment:
+      <<: *app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres/facility_db
+      SPRING_DATA_REDIS_HOST: redis
+  booking:
+    <<: *java
+    volumes: ["./booking-service/target/booking-service-1.0.0.jar:/app.jar:ro"]
+    environment:
+      <<: [*app, *messaging]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres/booking_db
+      APP_PAYMENT_DEMO_ENVIRONMENT: "true"
+      PAYMENT_SIMULATION_ENABLED: "false"
+      PAYMENT_BANK_BIN: "000000"
+      PAYMENT_BANK_NAME: "DEMO - KHONG CHUYEN TIEN"
+      PAYMENT_BANK_ACCOUNT_NUMBER: "0000000000"
+      PAYMENT_BANK_ACCOUNT_NAME: "SAN NHA DEMO"
+  matchmaking:
+    <<: *java
+    volumes: ["./matchmaking-service/target/matchmaking-service-1.0.0.jar:/app.jar:ro"]
+    environment:
+      <<: [*app, *messaging]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres/matchmaking_db
+  gateway:
+    <<: *java
+    volumes: ["./api-gateway/target/api-gateway-1.0.0.jar:/app.jar:ro"]
+    environment:
+      INTERNAL_API_KEY: ${SN_INTERNAL:?}
+      JWT_SECRET: ${SN_JWT:?}
+      SERVICES_IDENTITY_URL: http://identity:8081
+      SERVICES_FACILITY_URL: http://facility:8082
+      SERVICES_BOOKING_URL: http://booking:8083
+      SERVICES_MATCHMAKING_URL: http://matchmaking:8084
+  web:
+    image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    networks: [backend, edge]
+    depends_on: [gateway]
+    ports: ["127.0.0.1:18180:80"]
+    environment:
+      SN_CODE: ${SN_CODE:?}
+      SN_COOKIE: ${SN_COOKIE:?}
+      NGINX_ENVSUBST_FILTER: "^SN_"
+    volumes:
+      - ./frontend-web/dist:/usr/share/nginx/html:ro
+      - ./deploy/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/access.html:/etc/nginx/access.html:ro
+  tunnel:
+    image: cloudflare/cloudflared:latest@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    networks: [edge]
+    profiles: [share]
+    depends_on: [web]
+    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://web:80"]
+
+networks:
+  backend:
+    internal: true
+  edge: {}
+volumes:
+  data: {}

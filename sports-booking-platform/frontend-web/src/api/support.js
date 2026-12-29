@@ -9,12 +9,12 @@ const ownerSignup = { type: 'registerOwner', label: 'Đăng ký chủ sân' };
 
 const guides = {
   HELLO: ['Chào bạn! Bạn muốn chơi môn gì, ở đâu và vào lúc nào? Mình cũng có thể giải thích cách đặt sân, cọc và ghép đội.', catalog],
-  BOOK: ['Chọn sân, ngày và ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Yêu cầu hết hạn sau 30 phút hoặc khi đến giờ chơi, tùy mốc nào đến trước. Sân chỉ được giữ khi chủ sân xác nhận. Lúc đó bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
+  BOOK: ['Chọn sân, ngày và ca trống. Đăng nhập, điền tên và số điện thoại rồi gửi yêu cầu miễn phí. Đặt trước ít nhất 30 phút. Yêu cầu chờ tối đa 30 phút và hết hạn chậm nhất 20 phút trước giờ chơi. Sân chỉ được giữ khi chủ sân xác nhận. Lúc đó bạn có 5 phút để mở Lịch đặt và cọc 40.000đ.', catalog],
   DEPOSIT: ['Gửi yêu cầu không mất phí. Sau khi chủ sân gọi xác nhận, bạn có 5 phút để cọc 40.000đ. Mở Lịch đặt, chọn Đặt cọc và làm theo hướng dẫn thanh toán trên vé.', tickets],
   PAYMENT: ['Mở đúng vé, quét VietQR và chuyển đúng số tiền, nội dung hiển thị. Bấm “Tôi đã chuyển khoản” rồi chờ quản trị viên đối soát. Nếu đã chuyển, hãy kiểm tra trạng thái trước khi trả thêm. Phần còn lại được thanh toán sau check-in.', tickets],
   CANCEL: ['Mở Lịch đặt, chọn Hủy vé sân để xem số tiền dự kiến trước khi xác nhận. Nếu đã cọc, bạn được hoàn đủ khi hủy trước giờ chơi ít nhất 2 tiếng hoặc khi chủ sân hủy. Hủy muộn hoặc vắng mặt sẽ mất cọc. Khoản hoàn cần được đối soát.', tickets],
-  RESCHEDULE: ['Với vé đã đặt, bạn có thể đổi miễn phí một lần, trước giờ chơi ít nhất 2 tiếng. Chọn Đổi khung giờ trên vé, sau đó chọn ca trống cùng cụm sân, môn và giá.', tickets],
-  CHECKIN: ['Mở vé đã cọc và xuất trình mã QR để chủ sân quét, từ 30 phút trước giờ bắt đầu đến hết ca. Sau khi chủ sân xác nhận, mở vé để trả phần còn lại nếu có.', tickets],
+  RESCHEDULE: ['Với vé đã đặt, bạn có thể đổi miễn phí một lần, khi cả ca cũ và ca mới đều còn ít nhất 2 tiếng. Chọn Đổi khung giờ trên vé, sau đó chọn ca trống cùng cụm sân, môn và giá.', tickets],
+  CHECKIN: ['Mở vé đã cọc và xuất trình mã QR để chủ sân quét, từ 30 phút trước giờ bắt đầu đến trước phút thứ 15 của ca. Sau khi chủ sân xác nhận, mở vé để trả phần còn lại nếu có.', tickets],
   TEAM: ['Vào Ghép đội, chọn môn và phòng phù hợp, đăng nhập rồi gửi yêu cầu tham gia. Chủ phòng sẽ duyệt thành viên. Bạn cũng có thể mở phòng từ vé đủ điều kiện.', { to: '/dong-doi', label: 'Xem phòng ghép đội' }],
   ACCOUNT: ['Chọn Đăng nhập bằng email hoặc số điện thoại. Nếu chưa có tài khoản, chọn Đăng ký ngay. Chọn “Người chơi” để đặt sân hoặc “Đối tác chủ sân” để quản lý sân.', profile],
   SAVED: ['Bấm trái tim trên thẻ sân để lưu hoặc bỏ lưu. Mục Đã lưu hiển thị các sân bạn đánh dấu trên trình duyệt này.', { to: '/yeu-thich', label: 'Xem sân đã lưu' }],

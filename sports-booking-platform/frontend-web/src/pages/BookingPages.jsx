@@ -22,6 +22,8 @@ import {
   ArrowRight,
   ExternalLink,
 } from 'lucide-react';
+import { demoUser } from '../api/demo';
+import { OWNER } from '../api/management';
 import { QrImage } from '../components/PaymentUI';
 import { FacilityReviews, ReviewModal, Stars } from '../components/FacilityReviews';
 import { findVenue, mapLinks } from '../api/venues';
@@ -29,10 +31,10 @@ import { readVenueUrl, venueUrl } from '../api/venue-url';
 import { VenueMap, VenuePlan, VenueRates } from '../components/VenueDetails';
 import { bookingAmounts } from '../api/payment-state.js';
 import { checkInUrl } from '../api/check-in.js';
-import { api, enrichFacility, isDemo } from '../api/client';
+import { api, enrichFacility, isAndroid, isDemo, request } from '../api/client';
 import {
   SPORTS,
-  STATUS,
+  ticketLabel, bookableSlots,
   today,
   addDays,
   dateLabel,
@@ -132,7 +134,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   const schedule = useLoad(async () => ({ date, slots: await api.slots(id, date) }),
     [id, date, version], { pollInterval: 10000 });
   // Never show or submit slots from the last day while the new request starts.
-  const slots = schedule.data?.date === date ? schedule.data.slots : [];
+  const slots = schedule.data?.date === date ? bookableSlots(schedule.data.slots, rescheduleId ? 120 : 30) : [];
   const loadingSlots = schedule.loading || schedule.data?.date !== date;
 
   function chooseDate(day) {
@@ -146,11 +148,35 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   }
 
   const selected = slots.find(s => s.slotId === slotId && s.status === 'AVAILABLE');
+  const [offer, setOffer] = useState(null);
+  const code = voucher.trim();
+  const quoteKey = JSON.stringify([selected?.slotId, selected?.price, code, user?.userId]);
+  const quote = offer?.key === quoteKey ? offer : null;
+  const checkingRequired = !rescheduleId && !!code && !quote;
+  const [quoteError,setQuoteError] = useState('');
+  async function preview() {
+    if (!user) return openAuth();
+    setBusy(true);
+    try {
+      const price = await request('/bookings/quote', { method:'POST', body:JSON.stringify({ slotId:selected.slotId, voucherCode:code }) });
+      if (Number(price.courtPrice) !== Number(selected.price)) {
+        schedule.reload();
+        throw new Error('Giá ca đã thay đổi. Vui lòng kiểm tra lại mã.');
+      }
+      setQuoteError('');
+      setOffer({ ...price, key:quoteKey });
+    } catch (err) { setOffer(null); setQuoteError(err.message); notify(err.message,true); } finally { setBusy(false); }
+  }
   const courts = [...new Set(slots.map(s => s.courtName))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   const activeCourt = selected?.courtName || (courts.includes(court) ? court : courts[0] || '');
   const courtSlots = slots.filter(s => !activeCourt || s.courtName === activeCourt);
 
   async function shareLink() {
+    if (isAndroid) {
+      const text = [f.name, f.address, dateLabel(date, {year:'numeric'}), mapLinks(f).search].join('\n');
+      window.location.href = 'sannha://share?' + new URLSearchParams({text});
+      return;
+    }
     try {
       await navigator.clipboard.writeText(new URL(venueUrl(id, { date }), window.location.origin).href);
       notify('Đã sao chép đường dẫn cụm sân.');
@@ -162,6 +188,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
   async function book() {
     if (!user) return openAuth();
     if (!selected || schedule.refreshError || busy) return;
+    if (!rescheduleId && code && !quote) return notify('Kiểm tra mã ưu đãi trước khi gửi yêu cầu.',true);
     setBusy(true);
     try {
       if (rescheduleId) {
@@ -174,7 +201,8 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
           {
             slotId: selected.slotId,
             hasMatchmaking: matchmaking,
-            voucherCode: voucher.trim() || null,
+            voucherCode: code || null,
+            expectedTotal: quote?.total ?? selected.price,
             contactName: (contactName ?? user.fullName).trim(),
             contactPhone: contactPhone.trim(),
             note: note.trim(),
@@ -190,7 +218,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
     } catch (e) {
       notify(e.message, true);
       schedule.reload();
-      setSlotId(null);
+      setOffer(null);
     } finally {
       setBusy(false);
     }
@@ -294,7 +322,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
         {rescheduleId && (
           <div className="notice" style={{ marginTop: 0 }}>
             <Info size={18} />
-            <span>Bạn đang đổi lịch cho vé cũ. Vui lòng chọn một khung giờ trống <strong>cùng cụm sân, cùng bộ môn và cùng mức giá</strong>.</span>
+            <span>Bạn đang đổi lịch cho vé cũ. Ca mới phải cách hiện tại ít nhất 2 tiếng. Chọn khung giờ trống <strong>cùng cụm sân, cùng bộ môn và cùng mức giá</strong>.</span>
           </div>
         )}
 
@@ -460,6 +488,8 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                                 ? 'Đang giữ chỗ'
                                 : s.status === 'BOOKED'
                                 ? 'Đã kín'
+                                : s.status === 'MAINTENANCE' ? 'Bảo trì'
+                                : s.status === 'TOO_SOON' ? 'Quá sát giờ'
                                 : s.status === 'UNAVAILABLE'
                                 ? 'Đã qua giờ'
                                 : money(s.price)}
@@ -482,7 +512,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                         <span>
                           Đã chọn <strong>{selected.courtName}</strong> · Khung{' '}
                           <strong className="mono">{timeLabel(selected.startTime)} – {timeLabel(selected.endTime)}</strong> — Phí sân:{' '}
-                          <strong>{money(selected.price)}</strong> (Cọc sau xác nhận: {money(40000)})
+                          <strong>{checkingRequired ? 'Chờ kiểm tra mã' : money(quote?.total ?? selected.price)}</strong> (Cọc sau xác nhận {money(quote?.depositAmount ?? 40000)})
                         </span>
                       ) : (
                         <span>
@@ -584,20 +614,24 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                 </strong>
               </div>
               <div className="summary-kv-row">
-                <span>Tổng phí sân</span>
+                <span>{code ? 'Giá trước ưu đãi' : 'Tổng phí sân'}</span>
                 <strong className="highlight-val">
                   {selected ? money(selected.price) : availablePrices.length ? `từ ${money(Math.min(...availablePrices))}/ca` : '—'}
                 </strong>
               </div>
               {selected && !rescheduleId && (
                 <>
+                  {quote && <>
+                    <div className="summary-kv-row"><span>Ưu đãi</span><strong>−{money(quote.discount)}</strong></div>
+                    <div className="summary-kv-row"><span>Sau giảm</span><strong>{money(quote.total)}</strong></div>
+                  </>}
                   <div className="summary-kv-row">
                     <span>Cọc sau xác nhận</span>
-                    <strong className="mono" style={{ color: 'var(--cobalt)' }}>{money(40000)}</strong>
+                    <strong className="mono" style={{ color: 'var(--cobalt)' }}>{money(quote?.depositAmount ?? 40000)}</strong>
                   </div>
                   <div className="summary-kv-row">
                     <span>Trả tại sân (VietQR)</span>
-                    <strong className="mono">{money(Math.max(0, selected.price - 40000))}</strong>
+                    <strong className="mono">{checkingRequired ? 'Chờ kiểm tra mã' : money(quote?.remainingAmount ?? Math.max(0, selected.price - 40000))}</strong>
                   </div>
                 </>
               )}
@@ -641,18 +675,29 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                     placeholder="Ví dụ: Thuê thêm vợt / bóng..."
                   />
                 </label>
-                <label className="micro-field" htmlFor="booking-voucher">
+                {!isDemo && <><label className="micro-field" htmlFor="booking-voucher">
                   <span className="micro-label">Mã ưu đãi (nếu có)</span>
                   <input
                     id="booking-voucher"
                     name="voucherCode"
                     value={voucher}
-                    onChange={e => setVoucher(e.target.value)}
+                    disabled={busy}
+                    onChange={e => { setVoucher(e.target.value); setOffer(null); setQuoteError(''); }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && code && selected && !busy) { e.preventDefault(); preview(); }
+                    }}
                     maxLength={30}
                     placeholder="Nhập mã giảm giá..."
                   />
                 </label>
 
+                {code && <button type="button" className="button secondary compact" onClick={preview} disabled={!selected || busy}>
+                  {quote ? 'Đã giảm ' + money(quote.discount) + ' · Kiểm tra lại' : 'Kiểm tra mã ưu đãi'}
+                </button>}
+                {code && quoteError && <small className="form-error" role="alert">{quoteError}</small>}
+                {quote && <small role="status" className="notice">
+                  Tổng {money(quote.total)} · Cọc {money(quote.depositAmount)} · Còn lại {money(quote.remainingAmount)}
+                </small>}</>}
                 <label className="check-label matchmaking-box">
                   <input
                     name="hasMatchmaking"
@@ -677,7 +722,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
                 form={rescheduleId ? undefined : 'booking-request'}
                 className="button primary next-btn"
                 onClick={rescheduleId ? book : undefined}
-                disabled={!selected || busy || loadingSlots || !!schedule.refreshError}
+                disabled={!selected || busy || loadingSlots || !!schedule.refreshError || (!!user && checkingRequired)}
               >
                 {busy && <LoaderCircle className="spin" size={16} />}
                 <span>{!user ? 'Đăng nhập để đặt' : rescheduleId ? 'Xác nhận đổi giờ' : 'Gửi yêu cầu 0đ'}</span>
@@ -687,11 +732,11 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 
             <p className="sidebar-trust">
               <ShieldCheck size={15} />
-              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : rescheduleId ? 'Chỉ đổi lịch một lần' : 'Chờ tối đa 30 phút hoặc đến giờ chơi. Sân chỉ được giữ khi chủ sân xác nhận.'}</span>
+              <span>{isDemo ? 'Vé trải nghiệm · Không thu tiền thật' : rescheduleId ? 'Chỉ đổi lịch một lần' : 'Đặt trước ít nhất 30 phút. Chủ sân có tối đa 30 phút để xác nhận, chậm nhất 20 phút trước giờ chơi.'}</span>
             </p>
             {voucher && (
               <p className="small muted" style={{ textAlign: 'center', marginTop: 6, marginBottom: 0 }}>
-                Mã ưu đãi được áp dụng khi tạo vé; mức giảm hiển thị tại bước đối soát.
+                Mã được kiểm tra lại khi chủ sân xác nhận.
               </p>
             )}
           </aside>
@@ -702,7 +747,7 @@ function VenueBooking({ id, date, rescheduleId, slotId: suggestedSlot }) {
 }
 
 export function BookingsPage() {
-  const { user, openAuth, openPayment, version, notify } = useApp();
+  const { user, openAuth, openPayment, version, notify, login } = useApp();
   const resource = useLoad(() => (user ? api.bookings() : []), [user?.userId, version], { pollInterval: user ? 10000 : 0 });
   const location = useLocation();
   const [tab, setTab] = useState(location.state?.tab === 'past' ? 'past' : 'upcoming');
@@ -809,7 +854,7 @@ export function BookingsPage() {
                 <div className="booking-row-content">
                   <div className="booking-row-heading">
                     <span className="tag-sport">{SPORTS[b.sportType] || 'Thể thao'}</span>
-                    <span className={`status-badge status-${b.status.toLowerCase()}`}>{STATUS[b.status]}</span>
+                    <span className={`status-badge status-${b.status.toLowerCase()}`}>{ticketLabel(b)}</span>
                   </div>
                   <h2>{b.facilityName || 'Cụm sân đã chọn'}</h2>
                   {b.status === 'COMPLETED' && byBooking.has(b.id) && (
@@ -825,8 +870,13 @@ export function BookingsPage() {
                   <small className="muted mono">Mã vé: {b.bookingCode}</small>
                   {['BOOKED', 'CHECKED_IN'].includes(b.status) && (
                     <div className="checkin-code">
-                      <QrImage value={checkInUrl(b.qrCheckinToken, import.meta.env.VITE_PUBLIC_WEB_URL || window.location.origin)} label="Mã QR check-in, xuất trình cho chủ sân" />
-                      <small>Chủ sân quét bằng camera điện thoại để mở trang xác nhận.</small>
+                      <QrImage value={isAndroid && !import.meta.env.VITE_PUBLIC_WEB_URL ? b.qrCheckinToken : checkInUrl(b.qrCheckinToken, import.meta.env.VITE_PUBLIC_WEB_URL || window.location.origin)} label="Mã QR check-in, xuất trình cho chủ sân" />
+                      <small>{isAndroid ? 'Xuất trình mã này để chủ sân kiểm tra vé.' : 'Chủ sân quét bằng camera điện thoại để mở trang xác nhận.'}</small>
+                      {isAndroid && <a className="button secondary compact" href={'sannha://calendar?' + new URLSearchParams({
+                        title: [isDemo ? '[Mẫu]' : '', b.facilityName, b.courtName].filter(Boolean).join(' '),
+                        start: Date.parse(b.playDate + 'T' + b.startTime + '+07:00'),
+                        end: Date.parse(b.playDate + 'T' + b.endTime + '+07:00'),
+                      })}><CalendarDays size={16}/> Thêm vào lịch máy</a>}
                       <span>Mã check-in: <code>{b.qrCheckinToken}</code></span>
                       <button
                         type="button"
@@ -858,7 +908,13 @@ export function BookingsPage() {
                       Chọn lại ca
                     </Link>
                   )}
-                  {b.status === 'CHECKED_IN' && (
+                  {['PENDING', 'CHECKED_IN'].includes(b.status) && ['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
+                    <>
+                      <small role="status">{b.transferStatus === 'REPORTED' ? 'Đã báo chuyển khoản. Bạn không cần chuyển thêm.' : b.transferReviewNote}</small>
+                      <button type="button" className="button secondary compact" onClick={() => openPayment(b)}>Xem giao dịch</button>
+                    </>
+                  )}
+                  {b.status === 'CHECKED_IN' && !['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
                     Number(b.balancePaid || 0) < Number(b.remainingAmount) ? (
                       <>
                       <small role="status">Chủ sân đã xác nhận bạn đến sân. Vui lòng thanh toán phần còn lại.</small>
@@ -879,7 +935,12 @@ export function BookingsPage() {
                         <Star size={16} /> Đánh giá sân
                       </button>
                     ))}
-                  {b.status === 'PENDING' && (
+                  {isAndroid && isDemo && b.status === 'REQUESTED' && (
+                    <Link className="button secondary compact"
+                      to={'/chu-san/dat-san?' + new URLSearchParams({san:b.facilityId, ngay:b.playDate})}
+                      onClick={() => login({...demoUser, role:OWNER})}>Xử lý với vai trò chủ sân mẫu</Link>
+                  )}
+                  {b.status === 'PENDING' && !['REPORTED', 'REJECTED'].includes(b.transferStatus) && (
                     <button type="button" className="button primary compact" onClick={() => openPayment(b)}>
                       Đặt cọc 40.000đ
                     </button>
@@ -913,7 +974,7 @@ export function BookingsPage() {
           <ShieldCheck size={22} />
           <p>
             <strong>Quy chế hoàn cọc &amp; đổi giờ rõ ràng</strong>
-            Hệ thống tính trước tỷ lệ hoàn cọc ngay trước khi bạn bấm hủy. Báo hủy trước tối thiểu 2 tiếng được hoàn 100% cọc; báo muộn hơn mất cọc. Chủ sân hủy hoàn 100% cọc. Hỗ trợ đổi lịch miễn phí 1 lần trước giờ chơi ít nhất 2 tiếng.
+            Hệ thống tính trước tỷ lệ hoàn cọc ngay trước khi bạn bấm hủy. Báo hủy trước tối thiểu 2 tiếng được hoàn 100% cọc; báo muộn hơn mất cọc. Chủ sân hủy hoàn 100% cọc. Đổi một lần khi cả ca cũ và ca mới đều còn ít nhất 2 tiếng.
           </p>
         </div>
 
@@ -932,11 +993,12 @@ function CancelModal({ booking, onClose }) {
   async function cancel() {
     setBusy(true);
     try {
-      await api.cancel(booking.id);
+      await api.cancel(booking.id, resource.data.estimatedRefundAmount);
       refresh();
       onClose();
       notify('Đã hủy vé sân. Khoản hoàn cọc (nếu có) đã được chuyển sang hàng đợi xử lý.');
     } catch (e) {
+      resource.reload();
       notify(e.message, true);
     } finally {
       setBusy(false);

@@ -53,10 +53,23 @@ try {
     console.log(`Render OK ${path}`);
   }
   for (const role of ['PLAYER', 'FACILITY_MANAGER', 'ADMIN']) {
-    storage.set('sannha-session', JSON.stringify({ userId: 'render-user', fullName: 'Test User', role, mode: 'live', accessToken: 'render-only' }));
-    for (const path of ['/lich-dat', '/quan-ly', '/tai-khoan', '/check-in', '/check-in?token=QR-test']) {
+    const { sessionMemory } = await server.ssrLoadModule('/src/api/session.js');
+    sessionMemory.setItem('sannha-session', JSON.stringify({ userId: 'render-user', fullName: 'Test User', role, mode: 'live', accessToken: 'render-only' }));
+    for (const path of ['/lich-dat', '/quan-ly', '/tai-khoan', '/check-in', '/check-in?token=QR-test',
+      '/admin','/admin/tai-khoan','/admin/cum-san','/admin/uu-dai','/admin/doi-soat','/admin/rut-tien','/admin/bao-cao',
+      '/chu-san','/chu-san/dat-san','/chu-san/lich-san','/chu-san/uu-dai','/chu-san/doanh-thu','/chu-san/vi']) {
       const html = renderToString(createElement(MemoryRouter, { initialEntries: [path] }, createElement(App)));
       if (!html.includes('main-content')) throw new Error(`Missing authenticated application at ${role} ${path}`);
+      const admin = path.startsWith('/admin') && role === 'ADMIN';
+      const owner = path.startsWith('/chu-san') && role === 'FACILITY_MANAGER';
+      assert.equal(html.includes('class="admin-desk desk"'), admin, role+' '+path);
+      assert.equal(html.includes('class="desk owner-desk"'), owner, role+' '+path);
+      if (admin || owner) {
+        assert.ok(!html.includes('site-header') && !html.includes('site-footer'));
+        assert.ok(!html.includes(admin ? 'Ví chủ sân' : 'Duyệt rút tiền'));
+      } else if (path.startsWith('/admin') || path.startsWith('/chu-san')) {
+        assert.ok(html.includes('không có quyền truy cập'));
+      }
       console.log(`Render OK ${role} ${path}`);
     }
   }

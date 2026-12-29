@@ -2,6 +2,7 @@ package com.sportsplatform.matchmaking.controller;
 
 import com.sportsplatform.common.dto.ApiResponse;
 import com.sportsplatform.common.enums.SportTypeEnum;
+import com.sportsplatform.matchmaking.dto.PublicLobby;
 import com.sportsplatform.matchmaking.dto.CreateLobbyRequest;
 import com.sportsplatform.matchmaking.dto.PostMatchReviewRequest;
 import com.sportsplatform.matchmaking.entity.LobbyMember;
@@ -34,16 +35,17 @@ public class MatchmakingController {
     }
 
     @GetMapping("/lobbies/{id}/members/me")
-    public ApiResponse<LobbyMember> myMembership(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
-        return ApiResponse.success("Trạng thái tham gia phòng", matchmakingService.getMyMembership(userId, id));
+    public ResponseEntity<ApiResponse<LobbyMember>> myMembership(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(ApiResponse.success("Trạng thái tham gia phòng", matchmakingService.getMyMembership(userId, id)));
     }
 
     // 1. Xem danh sách phòng ghép kèo đang mở (Public cho cả Guest và Player)
     @GetMapping("/lobbies")
-    public ResponseEntity<ApiResponse<List<TeamLobby>>> getOpenLobbies(
+    public ResponseEntity<ApiResponse<List<PublicLobby>>> getOpenLobbies(
             @RequestParam(required = false) SportTypeEnum sportType) {
         return ResponseEntity.ok(ApiResponse.success("Danh sách phòng ghép kèo đang mở",
-                matchmakingService.getOpenLobbies(sportType)));
+                matchmakingService.getOpenLobbies(sportType).stream().map(PublicLobby::from).toList()));
     }
 
     // 2. Chủ phòng (Host) tạo phòng ghép kèo từ đơn đặt sân
@@ -104,5 +106,23 @@ public class MatchmakingController {
         matchmakingService.submitPostMatchReviews(reviewerId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Cảm ơn bạn đã gửi đánh giá trận đấu!", null));
+    }
+
+    @GetMapping("/lobbies/{id}/roster")
+    public ApiResponse<List<MatchmakingService.Participant>> roster(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        return ApiResponse.success("Danh sách thành viên", matchmakingService.roster(actor, id));
+    }
+
+    @PutMapping("/lobbies/{id}/close")
+    public ApiResponse<Void> close(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        matchmakingService.close(actor, id);
+        return ApiResponse.success("Đã giải tán kèo và giữ lịch sân", null);
+    }
+
+    @PutMapping("/lobbies/{id}/members/{target}/{action:leave|refund|received}")
+    public ApiResponse<Void> changeMember(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+            @PathVariable UUID target, @PathVariable String action) {
+        matchmakingService.changeMember(actor, id, target, action);
+        return ApiResponse.success("Đã cập nhật thành viên", null);
     }
 }

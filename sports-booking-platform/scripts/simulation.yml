@@ -29,13 +29,6 @@ app:
   payment:
     simulation-enabled: false
     demo-environment: true
-    momo:
-      partner-code: ""
-      access-key: ""
-      secret-key: ""
-      ipn-url: ""
-      redirect-url: ""
-      endpoint: https://test-payment.momo.vn
 services:
   identity-url: http://127.0.0.1:8081
   facility-url: http://127.0.0.1:8082

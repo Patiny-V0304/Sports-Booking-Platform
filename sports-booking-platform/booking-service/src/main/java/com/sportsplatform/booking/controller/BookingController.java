@@ -15,7 +15,6 @@ import java.util.*;
 @RequiredArgsConstructor
 public class BookingController {
     private final BookingService bookingService;
-    private final MomoPaymentService momo;
     private final OwnerWalletService wallet;
     private final BankTransferService bank;
     @GetMapping("/payments/config")
@@ -36,12 +35,6 @@ public class BookingController {
     @GetMapping("/bookings/{id}")
     public ApiResponse<Booking> myBooking(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) {
         return ApiResponse.success("Thông tin đặt sân", bookingService.getMyBooking(userId, id));
-    }
-
-    @PostMapping("/payments/momo/ipn")
-    public ResponseEntity<Void> momoNotification(@Valid @RequestBody MomoNotification request) {
-        momo.notify(request);
-        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/bookings/{id}/confirm")
@@ -67,7 +60,11 @@ public class BookingController {
     }
 
     @GetMapping("/admin/bank-transfers")
-    public ApiResponse<List<Map<String,Object>>> pendingTransfers(@RequestHeader("X-User-Role") String role) {
+    public ApiResponse<List<Map<String,Object>>> pendingTransfers(@RequestHeader("X-User-Role") String role,
+            @RequestParam(required = false) String bookingCode) {
+        if (bookingCode != null && !bookingCode.isBlank()) {
+            return ApiResponse.success("Giao dịch theo mã vé", bank.lookup(role, bookingCode));
+        }
         return ApiResponse.success("Chuyển khoản chờ duyệt", bank.pending(role));
     }
 
@@ -141,16 +138,18 @@ public class BookingController {
         return ApiResponse.success("Đã đổi lịch sân", bookingService.rescheduleBooking(userId, id, newSlotId));
     }
 
-    @GetMapping("/bookings/check-in-preview")
+    public record TicketScan(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=100) String qrToken) {}
+
+    @PostMapping("/bookings/check-in-preview")
     public ApiResponse<Booking> previewQr(@RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader("X-User-Role") String role, @RequestParam String qrToken) {
-        return ApiResponse.success("Thông tin vé chờ xác nhận check-in", bookingService.previewQrCheckIn(userId, role, qrToken));
+            @RequestHeader("X-User-Role") String role, @Valid @RequestBody TicketScan scan) {
+        return ApiResponse.success("Thông tin vé chờ xác nhận check-in", bookingService.previewQrCheckIn(userId, role, scan.qrToken()));
     }
 
     @PostMapping("/bookings/verify-qr")
     public ApiResponse<Booking> verifyQr(@RequestHeader("X-User-Id") UUID userId,
-            @RequestHeader("X-User-Role") String role, @RequestParam String qrToken) {
-        return ApiResponse.success("Check-in thành công", bookingService.verifyQrCheckIn(userId, role, qrToken));
+            @RequestHeader("X-User-Role") String role, @Valid @RequestBody TicketScan scan) {
+        return ApiResponse.success("Check-in thành công", bookingService.verifyQrCheckIn(userId, role, scan.qrToken()));
     }
 
     @PostMapping("/bookings/{id}/complete")
@@ -186,4 +185,31 @@ public class BookingController {
 
     @GetMapping("/internal/bookings/{id}")
     public Booking getBookingInternal(@PathVariable UUID id) { return bookingService.getBookingById(id); }
+
+    public record Preview(@jakarta.validation.constraints.NotNull UUID slotId,
+                          @jakarta.validation.constraints.Size(max=30) String voucherCode) {}
+
+    @PostMapping("/bookings/quote")
+    public ApiResponse<Map<String, java.math.BigDecimal>> quote(@Valid @RequestBody Preview request) {
+        return ApiResponse.success("Giá sau ưu đãi", bookingService.previewPrice(request.slotId(), request.voucherCode()));
+    }
+
+    @GetMapping("/vouchers")
+    public ApiResponse<List<Voucher>> vouchers(@RequestHeader("X-User-Id") UUID actor,
+            @RequestHeader("X-User-Role") String role, @RequestParam(required=false) UUID facilityId) {
+        return ApiResponse.success("Danh sách mã", bookingService.vouchers(actor, role, facilityId));
+    }
+
+    @PutMapping("/vouchers/{id}/disable")
+    public ApiResponse<Void> disableVoucher(@RequestHeader("X-User-Id") UUID actor,
+            @RequestHeader("X-User-Role") String role, @PathVariable UUID id) {
+        bookingService.disableVoucher(actor, role, id);
+        return ApiResponse.success("Đã dừng mã", null);
+    }
+
+    @GetMapping("/admin/reports/bookings")
+    public ApiResponse<List<BookingService.ReportRow>> report(@RequestHeader("X-User-Role") String role,
+            @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
+        return ApiResponse.success("Báo cáo đặt sân", bookingService.report(role, from, to));
+    }
 }

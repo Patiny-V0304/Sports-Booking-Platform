@@ -22,30 +22,28 @@ import {
   UserRound,
   Home,
   Ticket,
+  Cable,
 } from 'lucide-react';
 import { AppContext, useApp } from './context';
 import { Brand, Modal, SportIcon, useLoad } from './components/ui';
-import { api, isDemo } from './api/client';
+import { api, isAndroid, isDemo } from './api/client';
+import { sessionMemory } from './api/session.js';
 import { demoUser } from './api/demo';
 import Explorer from './pages/Explorer';
 import { FacilityPage, BookingsPage } from './pages/BookingPages';
 import Community from './pages/Community';
 import { PaymentModal } from './components/PaymentUI';
+import Recovery from './components/Recovery';
 import PaymentReminders from './components/PaymentReminders';
 import SupportChat from './components/SupportChat';
 import CheckInPage from './pages/CheckInPage';
-import { ProfilePage, ManagementPage } from './pages/AccountPages';
+import { ProfilePage } from './pages/AccountPages';
+import { ADMIN, OWNER, managementHome, managementArea } from './api/management';
+import ManagementAccess from './pages/ManagementAccess';
+import AdminPage from './pages/AdminPage';
+import OwnerPage from './pages/OwnerPage';
 
-function initialSession() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem('sannha-session'));
-    if (value?.mode === (isDemo ? 'demo' : 'live')) return value;
-  } catch {
-    /* Start signed out if stored data is invalid. */
-  }
-  sessionStorage.removeItem('sannha-session');
-  return null;
-}
+const initialSession = sessionMemory.current;
 
 export default function App() {
   const paymentRuntime = useLoad(() => (isDemo ? null : api.paymentConfig()), []);
@@ -71,15 +69,25 @@ export default function App() {
   const notify = (message, error = false) => setToast({ message, error });
   function login(session) {
     const value = { ...session, mode: isDemo ? 'demo' : 'live' };
-    sessionStorage.setItem('sannha-session', JSON.stringify(value));
+    sessionMemory.save(value);
     setUser(value);
     setAuthMode(null);
   }
-  function logout() {
-    sessionStorage.removeItem('sannha-session');
+  async function logout(all = false) {
+    const everyDevice = all === true;
+    if (everyDevice && !window.confirm('Đăng xuất trên tất cả thiết bị, bao gồm thiết bị này?')) return;
+    let warning = '';
+    if (!isDemo && user?.sessionId) {
+      try { await api.logout(everyDevice); }
+      catch { warning = 'Đã đăng xuất trên trình duyệt này. Chưa xác nhận được việc thu hồi phiên trên máy chủ.'; }
+    }
+    const current = initialSession();
+    if (current && current.sessionId !== user?.sessionId) return;
+    sessionMemory.save(null);
     setUser(null);
+    setAuthMode(null);
     setVersion(v => v + 1);
-    notify('Bạn đã đăng xuất.');
+    notify(warning || (everyDevice ? 'Đã đăng xuất trên tất cả thiết bị.' : 'Bạn đã đăng xuất.'), !!warning);
     navigate('/');
   }
   function toggleFavorite(id) {
@@ -104,7 +112,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4500);
+    const timer = setTimeout(() => setToast(null), isAndroid && !toast.error ? 2700 : 4500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -117,6 +125,22 @@ export default function App() {
     window.addEventListener('sannha-session-expired', expire);
     return () => window.removeEventListener('sannha-session-expired', expire);
   }, []);
+
+  useEffect(() => {
+    if (!isAndroid) return;
+    // Android dispatches Back to the top layer before leaving the current screen.
+    function back(event) {
+      const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+      if (dialog) dialog.dispatchEvent(new Event('cancel', {cancelable: true}));
+      else if (menuOpen) setMenuOpen(false);
+      else if (window.history.state?.idx > 0) navigate(-1);
+      else if (location.pathname !== '/') navigate('/', {replace: true});
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener('sannha-back', back);
+    return () => window.removeEventListener('sannha-back', back);
+  }, [menuOpen, navigate, location.pathname]);
 
   const value = {
     user,
@@ -132,7 +156,11 @@ export default function App() {
     refresh: () => setVersion(v => v + 1),
   };
 
-  const showPartnerNav = isDemo || user?.role === 'FACILITY_MANAGER' || user?.role === 'ADMIN';
+  const partnerHome = managementHome(user?.role);
+  const showPartnerNav = isDemo || partnerHome;
+  const workspace = !!partnerHome && managementArea(location.pathname) === user.role;
+  const support = !workspace && <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
+    role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />;
   const navItems = [
     { to: '/', label: 'Trang chủ', end: true, icon: Home },
     { to: '/tim-san', label: 'Tìm sân', icon: Search },
@@ -143,15 +171,16 @@ export default function App() {
 
   return (
     <AppContext.Provider value={value}>
-      <div className="app-shell">
+      <div className={isAndroid ? 'app-shell phone-app' : 'app-shell'}>
         <a className="skip-link" href="#main-content">Đến nội dung chính</a>
 
+        {!workspace && <>
         <header className={`site-header ${scrolled ? 'scrolled' : ''}`}>
           <div className="header-inner">
             <div className="header-brand-group">
               <Brand />
               <span className="brand-tagline">
-                {isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
+                {isAndroid ? (isDemo ? 'Dữ liệu mẫu' : 'Máy chủ USB') : isDemo ? 'Bản trải nghiệm' : 'Đặt sân, vào trận!'}
               </span>
             </div>
 
@@ -162,10 +191,11 @@ export default function App() {
                   {item.count > 0 && <span className="nav-pill-count">{item.count}</span>}
                 </NavLink>
               ))}
-              {showPartnerNav && <NavLink to="/quan-ly">Chủ sân</NavLink>}
+              {showPartnerNav && <NavLink to={partnerHome || '/quan-ly'}>{user?.role === 'ADMIN' ? 'Quản trị' : 'Chủ sân'}</NavLink>}
             </nav>
 
             <div className="nav-actions">
+              {isAndroid && support}
               {user && <PaymentReminders key={user.userId} />}
               <button
                 type="button"
@@ -177,7 +207,7 @@ export default function App() {
                 <CircleHelp size={21} />
               </button>
 
-              {user ? (
+              {user ? !isAndroid && (
                 <Link className="user-chip" to="/tai-khoan">
                   <span className="avatar">
                     {user.fullName.split(' ').slice(-2).map(n => n[0]).join('')}
@@ -224,6 +254,10 @@ export default function App() {
                   <X size={20} />
                 </button>
               </div>
+              {isAndroid && <a className="phone-connection" href="sannha://connection">
+                <Cable size={22}/><span><strong>{isDemo ? 'Dữ liệu mẫu trên máy' : 'Máy chủ qua USB'}</strong>
+                <small>Chuyển chế độ kết nối</small></span>
+              </a>}
               <nav>
                 {navItems.map(({ to, label, end, icon: Icon, count }) => (
                   <NavLink key={to} to={to} end={end}>
@@ -233,13 +267,16 @@ export default function App() {
                   </NavLink>
                 ))}
                 {showPartnerNav && (
-                  <NavLink to="/quan-ly">
+                  <NavLink to={partnerHome || '/quan-ly'}>
                     <LayoutDashboard size={18} />
-                    <span>Quản lý cụm sân (Đối tác)</span>
+                    <span>{user?.role === 'ADMIN' ? 'Quản trị hệ thống' : 'Quản lý cụm sân (Đối tác)'}</span>
                   </NavLink>
                 )}
               </nav>
               <div className="mobile-drawer-footer">
+                {isAndroid && <button type="button" className="text-button" onClick={() => { setMenuOpen(false); setHelpOpen(true); }}>
+                  <CircleHelp size={17}/> Đặt cọc và hoàn tiền
+                </button>}
                 <Link className="button primary full-width" to="/tim-san">
                   <Ticket size={16} /> Đặt sân ngay
                 </Link>
@@ -257,6 +294,7 @@ export default function App() {
           </>
         )}
 
+        </>}
         {/* ROUTES */}
         <main id="main-content">
           <Routes>
@@ -266,7 +304,9 @@ export default function App() {
             <Route path="/san/:id" element={<FacilityPage />} />
             <Route path="/lich-dat" element={<BookingsPage />} />
             <Route path="/dong-doi" element={<Community />} />
-            <Route path="/quan-ly" element={<ManagementPage />} />
+            <Route path="/quan-ly" element={<ManagementAccess />} />
+            <Route path="/admin/*" element={<ManagementAccess role={ADMIN}><AdminPage /></ManagementAccess>} />
+            <Route path="/chu-san/*" element={<ManagementAccess role={OWNER}><OwnerPage /></ManagementAccess>} />
             <Route path="/check-in" element={<CheckInPage />} />
             <Route path="/tai-khoan" element={<ProfilePage />} />
             <Route
@@ -284,7 +324,17 @@ export default function App() {
           </Routes>
         </main>
 
-        <footer className="site-footer">
+        {isAndroid && !workspace && (
+          <nav className="phone-tabs" aria-label="Điều hướng ứng dụng">
+            {[...navItems.slice(0, 4), {to:'/tai-khoan', label:'Cá nhân', icon:UserRound}].map(({to, label, icon:Icon}) => (
+              <NavLink key={to} to={to} end replace={location.pathname === to}
+                className={({isActive}) => isActive || (to === '/tim-san' && location.pathname.startsWith('/san/')) ? 'current' : ''}>
+                <span><Icon size={21} /></span>{label}
+              </NavLink>
+            ))}
+          </nav>
+        )}
+        {!isAndroid && !workspace && <footer className="site-footer">
           <div className="container">
             <div className="footer-grid">
               <div className="footer-brand">
@@ -320,7 +370,7 @@ export default function App() {
               <div className="footer-col">
                 <h2>Đối tác &amp; hỗ trợ</h2>
                 <div className="footer-links">
-                  <Link to="/quan-ly">Quản lý sân</Link>
+                  <Link to={partnerHome || '/quan-ly'}>{user?.role === ADMIN ? 'Quản trị' : 'Quản lý sân'}</Link>
                   <button type="button" onClick={() => setHelpOpen(true)}>Đặt cọc &amp; hoàn tiền</button>
                 </div>
               </div>
@@ -342,11 +392,10 @@ export default function App() {
               <span>Cầu lông · Pickleball · Bóng bàn</span>
             </div>
           </div>
-        </footer>
+        </footer>}
       </div>
 
-      <SupportChat key={user?.userId || 'guest'} simulation={paymentRuntime.data?.simulation}
-        role={user?.role} onRegisterOwner={() => setAuthMode('registerOwner')} />
+      {!isAndroid && support}
       {authMode && <AuthModal registerOwner={authMode === 'registerOwner'} onClose={() => setAuthMode(null)} />}
       {helpOpen && (
         <Modal title="Quy chế đặt sân & hoàn cọc 40.000đ" onClose={() => setHelpOpen(false)}>
@@ -390,6 +439,7 @@ export default function App() {
 
 export function AuthModal({ onClose, registerOwner = false }) {
   const { login, notify } = useApp();
+  const [recover, setRecover] = useState(false);
   const [register, setRegister] = useState(registerOwner);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -409,6 +459,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
     }
   }
 
+  if (recover) return <Recovery onClose={onClose} back={() => setRecover(false)}/>;
   return (
     <Modal title={register ? 'Tạo tài khoản Sân Nhà' : 'Đăng nhập Sân Nhà'} onClose={onClose}>
       <p className="modal-description">{registerOwner
@@ -421,7 +472,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
             <span>Thẻ thành viên trải nghiệm Minh Anh</span>
           </div>
           <p className="notice">
-            Bản trải nghiệm sử dụng tài khoản và dữ liệu mẫu ngay trên trình duyệt, không cần mật khẩu.
+            Bản trải nghiệm sử dụng tài khoản và dữ liệu mẫu ngay trên thiết bị, không cần mật khẩu.
           </p>
           <button
             className="button primary full-width"
@@ -486,6 +537,7 @@ export function AuthModal({ onClose, registerOwner = false }) {
             {busy ? <LoaderCircle className="spin" size={18} /> : null}
             {register ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
+          {!register && <button type="button" disabled={busy} className="text-button" onClick={() => {setError(''); setRecover(true);}}>Quên mật khẩu?</button>}
           <p className="auth-switch">
             {register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
             <button type="button" onClick={() => { setRegister(!register); setError(''); }}>

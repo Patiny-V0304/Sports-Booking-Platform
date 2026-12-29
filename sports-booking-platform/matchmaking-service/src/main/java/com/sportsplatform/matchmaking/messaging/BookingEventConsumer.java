@@ -27,10 +27,16 @@ public class BookingEventConsumer {
         lobbies.findLockedByBookingId(event.bookingId()).ifPresent(lobby -> {
             // Reconcile against the latest booking so delayed or repeated events cannot restore stale state.
             var booking = bookings.getBookingById(event.bookingId());
+            if ("CLOSED".equals(lobby.getStatus())) return;
             switch (booking.status()) {
                 case CANCELLED, EXPIRED, NO_SHOW -> lobby.setStatus("CANCELLED");
                 case COMPLETED -> lobby.setStatus("COMPLETED");
                 default -> { }
+            }
+            if ("BOOKING_RESCHEDULED".equals(event.eventType())
+                    || !booking.playDate().equals(lobby.getPlayDate()) || !booking.startTime().equals(lobby.getStartTime())
+                    || !booking.endTime().equals(lobby.getEndTime())) {
+                lobby.setScheduleChanged(true);
             }
             lobby.setPlayDate(booking.playDate()); lobby.setStartTime(booking.startTime());
             lobby.setEndTime(booking.endTime()); lobby.setFacilityId(booking.facilityId());

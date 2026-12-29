@@ -9,5 +9,6 @@ public interface BankTransferOrderRepository extends JpaRepository<BankTransferO
     @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from BankTransferOrder o where o.id = :id") Optional<BankTransferOrder> lock(@Param("id") UUID id);
     Optional<BankTransferOrder> findFirstByBookingIdAndPurposeOrderByCreatedAtDesc(UUID bookingId, String purpose);
+    List<BankTransferOrder> findByBookingIdInOrderByCreatedAtAsc(Collection<UUID> bookingIds);
     List<BankTransferOrder> findByStatusOrderByReportedAtAsc(String status);
 }

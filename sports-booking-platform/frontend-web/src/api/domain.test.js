@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, today, isDateString, createdAtMillis, bookingStatus, cancelPreview, filterFacilities } from './domain.js';
+import { addDays, today, isDateString, createdAtMillis, bookableSlots, ticketLabel, bookingStatus, cancelPreview, filterFacilities } from './domain.js';
 import { demo, demoFacilities, demoSlots, demoUser } from './demo.js';
 
 const memory = new Map();
@@ -131,7 +131,26 @@ test('joining a demo lobby twice is rejected', async () => {
   assert.equal((await demo.myLobbies()).length, 1);
 });
 
-test('requests expire at the earlier of the confirmation deadline and play time in Vietnam', () => {
+test('lead times and the early confirmation cutoff use Vietnam time', () => {
+  const slot = { playDate: '2026-12-17', startTime: '10:00:00', status: 'AVAILABLE' };
+  const start = Date.parse('2026-12-17T10:00:00+07:00');
+  for (const minutes of [30,120]) {
+    const limit = start - minutes * 60000;
+    assert.equal(bookableSlots([slot], minutes, limit)[0].status, 'AVAILABLE');
+    assert.equal(bookableSlots([slot], minutes, limit+1)[0].status, 'TOO_SOON');
+  }
+  const request = {...slot, status:'REQUESTED', createdAt:'2026-12-17T09:30:00'};
+  assert.equal(bookingStatus(request, start - 20 * 60000 - 1), 'REQUESTED');
+  assert.equal(bookingStatus(request, start - 20 * 60000), 'EXPIRED');
+});
+
+test('ticket shows review and rejection for the correct payment stage', () => {
+  assert.equal(ticketLabel({status:'PENDING', transferStatus:'REPORTED'}), 'Đang đối soát cọc');
+  assert.equal(ticketLabel({status:'CHECKED_IN', transferStatus:'REJECTED'}), 'Chưa xác nhận phần còn lại');
+  assert.equal(ticketLabel({status:'EXPIRED', transferStatus:'REPORTED'}), 'Hết hạn');
+});
+
+test('requests expire at the earlier of the confirmation deadline and twenty minutes before play', () => {
   const b = { status: 'REQUESTED', createdAt: '2026-12-17T09:00:00', playDate: '2026-12-17', startTime: '10:00:00' };
   const deadline = Date.parse('2026-12-17T09:30:00+07:00');
   assert.equal(bookingStatus(b, deadline - 1), 'REQUESTED');

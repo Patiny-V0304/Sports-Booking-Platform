@@ -41,4 +41,6 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     List<Booking> findByFacilityIdOrderByCreatedAtDesc(UUID facilityId);
     List<Booking> findByFacilityIdAndStatus(UUID facilityId, BookingStatus status);
     List<Booking> findByOwnerIdAndRevenueSettledFalse(UUID ownerId);
+
+    List<Booking> findByPlayDateBetween(java.time.LocalDate from, java.time.LocalDate to);
 }

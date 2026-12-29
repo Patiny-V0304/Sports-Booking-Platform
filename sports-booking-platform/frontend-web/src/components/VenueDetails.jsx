@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Download, ExternalLink, MapPin, Maximize2, Navigation, Sun, MoonStar } from 'lucide-react';
 import { money, SPORTS } from '../api/domain';
 import { dayType, hours, layout, mapLinks } from '../api/venues';
+import { isAndroid } from '../api/client';
 import { Modal } from './ui';
 import './VenueDetails.css';
 
@@ -9,10 +10,10 @@ export function VenueMap({ facility, venue }) {
   const links = mapLinks(facility);
   return (
     <div className="venue-location">
-      <div className="map-panel">
+      {!isAndroid && <div className="map-panel">
         <iframe title={`Google Maps · ${facility.name}`} loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade" allowFullScreen src={links.embed} />
-      </div>
+          referrerPolicy="no-referrer" allowFullScreen src={links.embed} />
+      </div>}
       <div className="venue-address">
         <MapPin size={19} />
         <div>
@@ -63,7 +64,7 @@ export function VenuePlan({ venue, slots, activeCourt, onPick }) {
       <div className="plan-tools">
         <strong aria-live="polite">{activeCourt ? `${activeCourt} · ${free} ca trống` : 'Chưa mở lịch'}</strong>
         <button type="button" onClick={() => setZoom(true)}><Maximize2 size={14} /> Phóng to</button>
-        <a href={src} download><Download size={15} /> Tải ảnh</a>
+        {!isAndroid && <a href={src} download><Download size={15} /> Tải ảnh</a>}
       </div>
       {zoom && <Modal wide title="Sơ đồ sân" onClose={() => setZoom(false)}>
         <div className="plan-zoom"><img src={src} alt={alt} /></div>

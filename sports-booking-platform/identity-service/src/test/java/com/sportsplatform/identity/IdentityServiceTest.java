@@ -48,4 +48,22 @@ class IdentityServiceTest {
         assertThat(user.getReliabilityScore()).isEqualTo(80);
         verify(users, never()).save(any()); verify(logs, never()).save(any());
     }
+
+    @Test void banRevokesExistingSessionsEvenAfterReactivation() {
+        var actor = UUID.randomUUID();
+        var id = UUID.randomUUID();
+        var player = User.builder().id(id).role(RoleEnum.PLAYER).build();
+        when(users.findById(id)).thenReturn(Optional.of(player));
+        when(users.findLockedById(id)).thenReturn(Optional.of(player));
+        assertThat(service.validSession(id, 0, "PLAYER")).isTrue();
+        assertThatThrownBy(() -> service.setStatus("PLAYER", actor, id, "BANNED"))
+                .isInstanceOf(com.sportsplatform.common.security.AccessDeniedException.class);
+        service.setStatus("ADMIN", actor, id, "BANNED");
+        assertThat(service.validSession(id, 1, "PLAYER")).isFalse();
+        service.setStatus("ADMIN", actor, id, "ACTIVE");
+        assertThat(service.validSession(id, 0, "PLAYER")).isFalse();
+        assertThat(service.validSession(id, 2, "PLAYER")).isTrue();
+        player.setRole(RoleEnum.ADMIN);
+        assertThatThrownBy(() -> service.setStatus("ADMIN", actor, id, "BANNED")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

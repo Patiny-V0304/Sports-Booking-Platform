@@ -38,12 +38,9 @@ class BookingFlowTest {
     @Autowired OwnerWalletEntryRepository entries;
     @Autowired OwnerAccountRepository accounts;
     @Autowired WithdrawalRepository withdrawals;
-    @Autowired MomoOrderRepository orders;
     @Autowired BankTransferOrderRepository bankOrders;
     @Autowired com.sportsplatform.booking.service.BankTransferService bank;
     @Autowired com.sportsplatform.booking.service.OwnerWalletService wallet;
-    @Autowired com.sportsplatform.booking.service.MomoPaymentService momo;
-    @MockitoBean com.sportsplatform.booking.service.MomoGateway gateway;
     @Autowired MockMvc http;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
@@ -53,7 +50,7 @@ class BookingFlowTest {
     SlotLockResponse slot;
     @BeforeEach void setup() {
         slotRecords.deleteAll();
-        bankOrders.deleteAll(); orders.deleteAll(); entries.deleteAll(); withdrawals.deleteAll(); accounts.deleteAll(); payments.deleteAll(); outbox.deleteAll(); bookings.deleteAll(); vouchers.deleteAll();
+        bankOrders.deleteAll(); entries.deleteAll(); withdrawals.deleteAll(); accounts.deleteAll(); payments.deleteAll(); outbox.deleteAll(); bookings.deleteAll(); vouchers.deleteAll();
         slot = new SlotLockResponse(slotId, UUID.randomUUID(), facilityId, "Sân Nhà", "A1", SportTypeEnum.BADMINTON, false,
                 LocalDate.now().plusDays(1), LocalTime.of(18,0), LocalTime.of(19,0), new BigDecimal("120000"));
         when(facility.getSlot(slotId)).thenReturn(slot);
@@ -65,12 +62,59 @@ class BookingFlowTest {
         return service.confirmRequest(manager, "FACILITY_MANAGER", b.getId());
     }
     private Booking request(String voucher) {
-        return (Booking) service.createBooking(player, new CreateBookingRequest(slotId, true, voucher, "MOMO", "Khach", "0901234567", null)).get("booking");
+        return (Booking) service.createBooking(player, new CreateBookingRequest(slotId, true, voucher, "Khach", "0901234567", null)).get("booking");
     }
 
     private Booking otherRequest(UUID target) {
         return (Booking) service.createBooking(UUID.randomUUID(), new CreateBookingRequest(
-                target, false, null, null, "Khách khác", "0901234568", null)).get("booking");
+                target, false, null, "Khách khác", "0901234568", null)).get("booking");
+    }
+
+    @Test void rejectsLastMinuteRequestsAndMovingTooCloseToKickoff() {
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusMinutes(29);
+        var near = new SlotLockResponse(UUID.randomUUID(), slot.courtId(), facilityId, "Sân Nhà", "A1",
+                SportTypeEnum.BADMINTON, false, start.toLocalDate(), start.toLocalTime(), start.plusHours(1).toLocalTime(), slot.price());
+        when(facility.getSlot(near.slotId())).thenReturn(near);
+        assertThatThrownBy(() -> otherRequest(near.slotId())).hasMessageContaining("30 phút");
+        var b = create(null);
+        service.simulatePayment(player, b.getId());
+        when(facility.lockSlot(eq(near.slotId()), eq(player), any())).thenReturn(near);
+        assertThatThrownBy(() -> service.rescheduleBooking(player, b.getId(), near.slotId())).hasMessageContaining("120 phút");
+        assertThat(service.getMyBooking(player, b.getId()).getSlotId()).isEqualTo(slotId);
+    }
+
+    @Test void boundaryBetweenCheckInAndNoShowDoesNotOverlap() {
+        var b = readyForCheckIn();
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusMinutes(15);
+        jdbc.update("update bookings set play_date=?, start_time=? where id=?", start.toLocalDate(), start.toLocalTime(), b.getId());
+        assertThatThrownBy(() -> service.verifyQrCheckIn(manager, "FACILITY_MANAGER", b.getQrCheckinToken()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(service.markNoShow(manager, "FACILITY_MANAGER", b.getId()).getStatus()).isEqualTo(BookingStatus.NO_SHOW);
+    }
+
+    @Test void staleRefundPreviewDoesNotCancelTheTicket() {
+        var b = create(null);
+        service.simulatePayment(player, b.getId());
+        var preview = service.previewCancellation(player, "PLAYER", b.getId(), "USER_CANCEL");
+        var start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusMinutes(119);
+        jdbc.update("update bookings set play_date=?, start_time=? where id=?", start.toLocalDate(), start.toLocalTime(), b.getId());
+        assertThatThrownBy(() -> service.cancelBooking(player, "PLAYER", b.getId(),
+                new CancelBookingRequest("USER_CANCEL", preview.estimatedRefundAmount()))).hasMessageContaining("Tiền hoàn");
+        assertThat(service.getMyBooking(player, b.getId()).getStatus()).isEqualTo(BookingStatus.BOOKED);
+    }
+
+    @Test void reportsAndRejectionsAreVisibleOnTheTicketAndSearchableByAdmin() {
+        var b = create(null);
+        var id = (UUID) bank.create(player, b.getId()).get("orderId");
+        bank.report(player, id);
+        assertThat(service.getMyBookings(player).getFirst().getTransferStatus()).isEqualTo("REPORTED");
+        assertThatThrownBy(() -> bank.lookup("PLAYER", b.getBookingCode())).isInstanceOf(AccessDeniedException.class);
+        bank.review(manager, "ADMIN", id, new BankTransferReview("REJECTED", null, null, "Chưa thấy tiền"));
+        assertThat(bank.lookup("ADMIN", " " + b.getBookingCode().toLowerCase() + " ")).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("status", "REJECTED"));
+        assertThat(service.getMyBooking(player, b.getId()).getTransferReviewNote()).isEqualTo("Chưa thấy tiền");
+        bank.report(player, id);
+        assertThat(service.getMyBooking(player, b.getId()).getTransferReviewNote()).isNull();
     }
 
     @Test void duplicateSubmissionAndConcurrentConfirmationsHaveOneWinner() throws Exception {
@@ -101,12 +145,12 @@ class BookingFlowTest {
         verify(facility, times(1)).lockSlot(eq(slotId), any(), any());
     }
 
-    @Test void waitingDeadlineIsCappedAtKickoffAndEnforcedBeforeSweep() {
+    @Test void waitingDeadlineStopsTwentyMinutesEarlyAndIsEnforcedBeforeSweep() {
         Booking a = request(null), b = otherRequest(slotId);
         var now = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
         assertThat(a.getRequestDeadline()).isEqualTo(a.getCreatedAt().plusMinutes(30));
         jdbc.update("update bookings set created_at = ? where id = ?", now.minusMinutes(31), a.getId());
-        jdbc.update("update bookings set play_date = ?, start_time = ? where id = ?", now.toLocalDate(), now.toLocalTime(), b.getId());
+        jdbc.update("update bookings set play_date = ?, start_time = ? where id = ?", now.plusMinutes(19).toLocalDate(), now.plusMinutes(19).toLocalTime(), b.getId());
         for (var candidate : List.of(a, b)) {
             assertThatThrownBy(() -> service.confirmRequest(manager, "FACILITY_MANAGER", candidate.getId()))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("hết hạn");
@@ -179,7 +223,7 @@ class BookingFlowTest {
     @Test void scanningOnlyPreviewsAndOwnerConfirmationUnlocksBalanceExactlyOnce() throws Exception {
         Booking b = readyForCheckIn();
         long previousEvents = outbox.count();
-        http.perform(get("/api/v1/bookings/check-in-preview").param("qrToken", b.getQrCheckinToken())
+        http.perform(post("/api/v1/bookings/check-in-preview").contentType("application/json").content("{\"qrToken\":\"" + b.getQrCheckinToken() + "\"}")
                 .header("X-Internal-Key", "local-development-internal-key-change-me")
                 .header("X-User-Id", manager).header("X-User-Role", "FACILITY_MANAGER"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("BOOKED"));
@@ -187,7 +231,7 @@ class BookingFlowTest {
         assertThat(outbox.count()).isEqualTo(previousEvents);
         assertThatThrownBy(() -> bank.create(player, b.getId())).isInstanceOf(IllegalStateException.class);
 
-        http.perform(post("/api/v1/bookings/verify-qr").param("qrToken", b.getQrCheckinToken())
+        http.perform(post("/api/v1/bookings/verify-qr").contentType("application/json").content("{\"qrToken\":\"" + b.getQrCheckinToken() + "\"}")
                 .header("X-Internal-Key", "local-development-internal-key-change-me")
                 .header("X-User-Id", manager).header("X-User-Role", "FACILITY_MANAGER"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CHECKED_IN"));
@@ -410,59 +454,7 @@ class BookingFlowTest {
         jdbc.update("update bookings set play_date=?, start_time=? where id=?", start.toLocalDate(), start.toLocalTime(), b.getId());
         service.cancelBooking(player, "PLAYER", b.getId(), new CancelBookingRequest("USER_CANCEL"));
     }
-    private MomoNotification notification(MomoOrder o, long transId, long amount) {
-        return new MomoNotification("PARTNER", o.getId(), o.getRequestId(), amount, transId, 0,
-            "San Nha " + o.getId(), "momo_wallet", "", "Successful", "qr", 1L, "stubbed-integration-signature");
-    }
-    private MomoOrder order(Booking b) {
-        return orders.save(MomoOrder.builder().id("SN-" + UUID.randomUUID()).bookingId(b.getId()).requestId(UUID.randomUUID().toString())
-            .purpose("DEPOSIT").amount(new BigDecimal("40000")).status("PENDING").createdAt(LocalDateTime.now()).build());
-    }
-    @Test void momoNotificationIsIdempotentAndChecksAmount() {
-        Booking b = create(null); MomoOrder o = order(b);
-        assertThatThrownBy(() -> momo.notify(notification(o, 999L, 40001L))).isInstanceOf(IllegalArgumentException.class);
-        momo.notify(notification(o, 999L, 40000L)); momo.notify(notification(o, 999L, 40000L));
-        assertThat(bookings.findById(b.getId()).orElseThrow().getDepositPaid()).isEqualByComparingTo("40000");
-        assertThat(payments.count()).isEqualTo(1);
-        assertThat(outbox.count()).isEqualTo(1);
-    }
-    @Test void lateMomoPaymentIsRefundedWithoutRevivingCancelledBooking() {
-        Booking b = create(null); MomoOrder o = order(b);
-        service.cancelBooking(player, "PLAYER", b.getId(), new CancelBookingRequest("USER_CANCEL"));
-        momo.notify(notification(o, 1000L, 40000L)); momo.notify(notification(o, 1000L, 40000L));
-        assertThat(bookings.findById(b.getId()).orElseThrow().getStatus()).isEqualTo(BookingStatus.CANCELLED);
-        assertThat(bookings.findById(b.getId()).orElseThrow().getDepositPaid()).isEqualByComparingTo("0");
-        assertThat(payments.count()).isEqualTo(2);
-        assertThat(entries.count()).isZero();
-    }
 
-    @Test void paymentCreationTimeoutRetriesPersistedOrderIdentifiers() throws Exception {
-        Booking b = create(null);
-        org.springframework.test.util.ReflectionTestUtils.setField(momo, "simulation", false);
-        try {
-            when(gateway.mode()).thenReturn("MOMO_TEST");
-            when(gateway.create(any())).thenThrow(new IllegalStateException("timeout"));
-            assertThatThrownBy(() -> momo.create(player, b.getId())).isInstanceOf(IllegalStateException.class);
-            MomoOrder persisted = orders.findAll().getFirst();
-            doAnswer(invocation -> {
-                MomoOrder order = invocation.getArgument(0);
-                return new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"resultCode\":0,\"amount\":40000,\"orderId\":\"" + order.getId() + "\",\"payUrl\":\"https://test-payment.momo.vn/v2/gateway/pay?t=test\"}");
-            }).when(gateway).create(any());
-            var result = momo.create(player, b.getId());
-            assertThat(result.get("orderId")).isEqualTo(persisted.getId());
-            assertThat(orders.count()).isEqualTo(1);
-            assertThat(bookings.findById(b.getId()).orElseThrow().getDepositPaid()).isEqualByComparingTo("0");
-        } finally { org.springframework.test.util.ReflectionTestUtils.setField(momo, "simulation", true); }
-    }
-    @Test void duplicateDepositRefundDoesNotGetRefundedAgainOnCancellation() {
-        Booking b = create(null);
-        MomoOrder first = order(b), second = order(b);
-        momo.notify(notification(first, 1111L, 40000L));
-        momo.notify(notification(second, 2222L, 40000L));
-        service.cancelBooking(player, "PLAYER", b.getId(), new CancelBookingRequest("USER_CANCEL"));
-        assertThat(payments.findByBookingIdAndTransactionType(b.getId(), "REFUND")).hasSize(2);
-        assertThat(bookings.findById(b.getId()).orElseThrow().getRefundAmount()).isEqualByComparingTo("80000");
-    }
     @Test void paidWithdrawalClearsReserveWithoutReturningAvailableBalance() {
         lateCredit();
         var w = wallet.request(manager, "FACILITY_MANAGER", new WithdrawalRequest(UUID.randomUUID(), new BigDecimal("20000"), "VCB", "123456789", "CHU SAN"));
@@ -474,25 +466,10 @@ class BookingFlowTest {
         assertThatThrownBy(() -> wallet.process(player, "ADMIN", w.getId(), "REJECTED", null)).isInstanceOf(IllegalStateException.class);
     }
 
-    @Test void refundTimeoutKeepsPendingStateAndReusesSameIdentifiers() throws Exception {
-        Booking b = create(null); MomoOrder o = order(b);
-        momo.notify(notification(o, 3333L, 40000L));
-        service.cancelBooking(player, "PLAYER", b.getId(), new CancelBookingRequest("USER_CANCEL"));
-        PaymentTransaction refund = payments.findByBookingIdAndTransactionType(b.getId(), "REFUND").getFirst();
-        when(gateway.refund(refund.getGatewayTxnRef(), 40000L, 3333L)).thenThrow(new IllegalStateException("timeout"));
-        assertThatThrownBy(() -> momo.processRefund(refund.getId())).isInstanceOf(IllegalStateException.class);
-        assertThat(payments.findById(refund.getId()).orElseThrow().getStatus()).isEqualTo("PROCESSING");
-        doReturn(new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"resultCode\":0,\"amount\":40000}"))
-            .when(gateway).refund(refund.getGatewayTxnRef(), 40000L, 3333L);
-        momo.processRefund(refund.getId()); momo.processRefund(refund.getId());
-        assertThat(payments.findById(refund.getId()).orElseThrow().getStatus()).isEqualTo("SUCCESS");
-        verify(gateway, times(2)).refund(refund.getGatewayTxnRef(), 40000L, 3333L);
-        assertThat(service.getMyBooking(player, b.getId()).getRefundStatus()).isEqualTo("SUCCESS");
-    }
-
     @Test void vietQrReportDoesNotConfirmMoneyAndExtendsReviewOnlyOnce() {
         Booking b = create(null);
         var order = bank.create(player, b.getId()); UUID id = (UUID) order.get("orderId");
+        assertThat(order.get("paymentMode")).isEqualTo("VIETQR_MANUAL");
         assertThat(order.get("qrCodeUrl").toString()).startsWith("000201010212").contains("970423").contains("QRIBFTTA");
         assertThat(bank.create(player, b.getId()).get("orderId")).isEqualTo(id);
         bank.report(player, id);
@@ -543,5 +520,48 @@ class BookingFlowTest {
         bank.review(manager, "ADMIN", first, review);
         assertThatThrownBy(() -> bank.review(manager, "ADMIN", second, review)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(bookings.findById(b.getId()).orElseThrow().getDepositPaid()).isEqualByComparingTo("0");
+    }
+
+    @Test void quoteMatchesBookingAndDoesNotConsumeVoucher() {
+        var voucher = service.createVoucher(manager, "FACILITY_MANAGER", new CreateVoucherRequest(
+                "EARLY", "FACILITY", facilityId, 20, new BigDecimal("15000"), LocalDateTime.now().plusDays(3), 1));
+        var quote = service.previewPrice(slotId, "early");
+        assertThat(quote.get("total")).isEqualByComparingTo("105000");
+        assertThat(quote.get("remainingAmount")).isEqualByComparingTo("65000");
+        assertThat(bookings.count()).isZero();
+        assertThat(service.vouchers(manager, "FACILITY_MANAGER", facilityId).getFirst().getUsedCount()).isZero();
+        var b = request("EARLY");
+        assertThat(b.getRemainingAmount()).isEqualByComparingTo(quote.get("remainingAmount"));
+        service.disableVoucher(manager, "FACILITY_MANAGER", voucher.getId());
+        assertThatThrownBy(() -> service.previewPrice(slotId, "EARLY")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.confirmRequest(manager, "FACILITY_MANAGER", b.getId())).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void platformDiscountIsCappedAndOnlyAdminCanStopIt() {
+        var voucher = service.createVoucher(manager, "ADMIN", new CreateVoucherRequest(
+                "ALL", "PLATFORM", null, 50, new BigDecimal("90000"), LocalDateTime.now().plusDays(3), 1));
+        assertThat(service.previewPrice(slotId, "ALL").get("discount")).isEqualByComparingTo("12000");
+        assertThatThrownBy(() -> service.disableVoucher(manager, "FACILITY_MANAGER", voucher.getId()))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(service.vouchers(manager, "ADMIN", null)).extracting(v -> v.getId()).containsExactly(voucher.getId());
+        service.disableVoucher(manager, "ADMIN", voucher.getId());
+        assertThatThrownBy(() -> service.previewPrice(slotId, "ALL")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void reportKeepsCourtIdentifiersAndRequiresAnAdministrator() {
+        var booking = request(null);
+        var day = booking.getPlayDate();
+        assertThatThrownBy(() -> service.report("FACILITY_MANAGER", day, day)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.report("ADMIN", day, day.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
+        var row = service.report("ADMIN", day, day).getFirst();
+        assertThat(row.facilityId()).isEqualTo(facilityId);
+        assertThat(row.courtId()).isEqualTo(booking.getCourtId());
+        assertThat(row.revenueSettled()).isFalse();
+    }
+
+    @Test void changedTotalIsRejectedBeforeCreatingBooking() {
+        var req = new CreateBookingRequest(slotId, false, null, "Khach", "0901234567", null, new BigDecimal("110000"));
+        assertThatThrownBy(() -> service.createBooking(player, req)).isInstanceOf(IllegalStateException.class);
+        assertThat(bookings.count()).isZero();
     }
 }

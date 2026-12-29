@@ -59,4 +59,20 @@ public class User {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int sessionVersion;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String resetCodeHash;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.Instant resetRequestedAt;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int resetAttempts;
+
+    public void invalidateReset() {
+        resetCodeHash = null;
+        resetAttempts = 0;
+    }
 }

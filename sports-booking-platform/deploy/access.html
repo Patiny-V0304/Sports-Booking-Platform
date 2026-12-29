@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sân Nhà · Bản trình diễn</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;display:grid;place-items:center;min-height:100svh;font:16px/1.55 system-ui;color:#123d32;background:#eef6f0;padding:20px}
+    main{width:min(100%,425px);background:white;padding:clamp(24px,6vw,40px);border-radius:22px;box-shadow:0 18px 60px #153f3020}
+    small{font-weight:750;color:#177554;letter-spacing:1px}
+    h1{margin:.3em 0;font-size:2rem}p{color:#47655c}label{font-weight:600}
+    input,button{display:block;width:100%;border-radius:10px;padding:13px;font:inherit;margin:8px 0 16px}
+    input{border:1px solid #94ac9e}button{border:0;background:#09694d;color:white;font-weight:700;cursor:pointer}
+    [role=alert]{color:#a3271d;margin:0}
+  </style>
+</head>
+<body>
+  <main>
+    <small>ĐỒ ÁN MÔN HỌC</small>
+    <h1>Sân Nhà</h1>
+    <p>Nhập mã do người trình bày cung cấp để xem bản demo. Chỉ dùng dữ liệu thử và không chuyển tiền thật.</p>
+    <form>
+      <label for="code">Mã truy cập</label>
+      <input id="code" type="password" autocomplete="off" maxlength="64" required>
+      <button>Vào Sân Nhà</button>
+      <p role="alert"></p>
+    </form>
+  </main>
+  <script>
+    document.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      const message = document.querySelector('[role=alert]');
+      try {
+        const response = await fetch('/enter', {
+          method: 'POST', headers: {'X-Demo-Code':document.querySelector('#code').value.trim()}
+        });
+        if (response.status === 204) location.reload();
+        else message.textContent = 'Chưa vào được. Hãy kiểm tra lại mã truy cập.';
+      } catch { message.textContent = 'Mất kết nối, vui lòng thử lại.'; }
+    };
+  </script>
+</body>
+</html>

@@ -418,7 +418,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                 <article>
                   <Search size={22} />
                   <h3>1. Chọn sân và giờ chơi</h3>
-                  <p>Xem lịch trống, chọn sân rồi gửi yêu cầu miễn phí kèm số điện thoại.</p>
+                  <p>Chọn ca cách hiện tại ít nhất 30 phút và gửi yêu cầu miễn phí kèm số điện thoại.</p>
                 </article>
                 <article>
                   <Clock3 size={22} />
@@ -428,7 +428,7 @@ export default function Explorer({ savedOnly = false, catalogMode = false }) {
                 <article>
                   <CheckCircle2 size={22} />
                   <h3>3. Đến sân và quét vé</h3>
-                  <p>Xuất trình mã QR trong Lịch đặt, rồi thanh toán phần còn lại qua VietQR.</p>
+                  <p>Xuất trình QR từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca. Trả phần còn lại qua VietQR.</p>
                 </article>
               </div>
             </div>

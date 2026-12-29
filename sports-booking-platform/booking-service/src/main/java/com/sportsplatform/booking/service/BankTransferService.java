@@ -72,6 +72,16 @@ public class BankTransferService {
         return view(o,b);
     }
     @Transactional(readOnly = true)
+    public List<Map<String,Object>> lookup(String role, String bookingCode) {
+        admin(role);
+        var booking = bookings.findByBookingCode(bookingCode.trim().toUpperCase(Locale.ROOT));
+        if (booking.isEmpty()) return List.of();
+        var b = booking.get();
+        return orders.findByBookingIdInOrderByCreatedAtAsc(List.of(b.getId())).stream()
+                .map(o -> view(o, b)).toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<Map<String,Object>> pending(String role) {
         admin(role);
         return orders.findByStatusOrderByReportedAtAsc("REPORTED").stream().map(o -> view(o, bookings.findById(o.getBookingId()).orElseThrow())).toList();

@@ -63,6 +63,7 @@ public class TeamLobby {
     private BigDecimal shareAmountPerPerson;
 
     @Column(name = "host_vietqr_url", columnDefinition = "TEXT", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String hostVietqrUrl;
 
     @Builder.Default
@@ -72,4 +73,11 @@ public class TeamLobby {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Transient private String myJoinStatus;
+    @Transient private String myPaymentStatus;
+    @Transient private Long pendingApplicants;
+
+    @Column(name = "schedule_changed", nullable = false, columnDefinition = "boolean default false")
+    private boolean scheduleChanged;
 }

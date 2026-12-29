@@ -1,35 +1,41 @@
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
-import { checkInPath, checkInToken } from '../api/check-in.js';
+import { checkInToken } from '../api/check-in.js';
 import { bookingAmounts } from '../api/payment-state.js';
 import { dateLabel, money, timeLabel } from '../api/domain';
 import { useApp } from '../context';
 import { useLoad, Loading, ErrorState, EmptyState } from '../components/ui';
 
 export default function CheckInPage() {
-  const [query] = useSearchParams();
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
   const { user, openAuth } = useApp();
-  const token = query.get('token') || '';
+  const [token, setToken] = useState('');
+  useEffect(() => {
+    if (!hash && !search) return;
+    try { setToken(checkInToken('/check-in' + search + hash)); }
+    catch { setToken(''); }
+    navigate('/check-in', { replace: true });
+  }, [hash, search, navigate]);
   const allowed = ['FACILITY_MANAGER', 'ADMIN'].includes(user?.role);
   return <div className="container page-body checkin-page">
     <span className="section-kicker">ĐÓN KHÁCH TẠI SÂN</span>
     <h1>Xác nhận check-in</h1>
-    <p>Quét QR trên vé bằng camera điện thoại để mở trang này. Check-in mở từ 30 phút trước giờ chơi đến khi kết thúc ca.</p>
-    {!user ? <EmptyState title="Đăng nhập tài khoản chủ sân" description="Đăng nhập để kiểm tra vé và xác nhận khách đã đến sân. Đường dẫn vé được giữ lại sau đăng nhập.">
+    <p>Quét QR trên vé bằng camera điện thoại để mở trang này. Check-in mở từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca.</p>
+    {!user ? <EmptyState title="Đăng nhập tài khoản chủ sân" description="Đăng nhập để kiểm tra vé và xác nhận khách đã đến sân. Mã vé được giữ trong trang này sau đăng nhập.">
       <button className="button primary" onClick={openAuth}>Đăng nhập</button>
     </EmptyState> : !allowed ? <EmptyState title="Tài khoản không có quyền check-in" description="Vui lòng sử dụng tài khoản chủ sân quản lý cụm sân trên vé.">
       <Link className="button secondary" to="/tai-khoan">Đổi tài khoản</Link>
-    </EmptyState> : token ? <CheckInConfirmation key={`${user.userId}:${token}`} token={token} /> : <CheckInEntry />}
+    </EmptyState> : token ? <CheckInConfirmation key={`${user.userId}:${token}`} token={token} /> : <CheckInEntry onTicket={setToken} />}
   </div>;
 }
 
-function CheckInEntry() {
-  const navigate = useNavigate();
+function CheckInEntry({ onTicket }) {
   const [error, setError] = useState('');
   function submit(event) {
     event.preventDefault();
-    try { navigate(checkInPath(new FormData(event.currentTarget).get('ticket'))); }
+    try { onTicket(checkInToken(new FormData(event.currentTarget).get('ticket'))); }
     catch (e) { setError(e.message); }
   }
   return <form className="form-stack" onSubmit={submit}>

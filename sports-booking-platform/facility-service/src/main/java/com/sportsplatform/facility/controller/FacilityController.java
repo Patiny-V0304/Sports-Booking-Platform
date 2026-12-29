@@ -3,6 +3,7 @@ package com.sportsplatform.facility.controller;
 import com.sportsplatform.common.dto.ApiResponse;
 import com.sportsplatform.common.dto.SlotLockResponse;
 import com.sportsplatform.facility.dto.*;
+import com.sportsplatform.facility.dto.CreateCourtWithSlotsRequest.SlotItem;
 import com.sportsplatform.facility.entity.Court;
 import com.sportsplatform.facility.entity.Facility;
 import com.sportsplatform.facility.service.FacilityService;
@@ -134,5 +135,61 @@ public class FacilityController {
             @Valid @RequestBody CreateFacilityReviewRequest request) {
         facilityService.addFacilityReview(id, request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @PutMapping("/facilities/{id}")
+    public ApiResponse<Void> update(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @Valid @RequestBody RegisterFacilityRequest request) {
+        facilityService.updateFacility(actor, id, request);
+        return ApiResponse.success("Đã lưu cụm sân", null);
+    }
+
+    @GetMapping("/facilities/{id}/courts")
+    public ApiResponse<List<Court>> courts(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id) {
+        return ApiResponse.success("Các sân con", facilityService.courts(actor, id));
+    }
+
+    public record Rename(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=50) String name) {}
+    public record Schedule(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max=1500)
+            List<@jakarta.validation.constraints.NotNull @Valid SlotItem> slots) {}
+    public record Rate(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Digits(integer=10, fraction=0)
+                       java.math.BigDecimal price, @jakarta.validation.constraints.NotNull Boolean maintenance) {}
+
+    @PutMapping("/facilities/{id}/courts/{court}")
+    public ApiResponse<Void> rename(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @PathVariable UUID court, @Valid @RequestBody Rename request) {
+        facilityService.renameCourt(actor, id, court, request.name());
+        return ApiResponse.success("Đã đổi tên sân", null);
+    }
+
+    @PostMapping("/facilities/{id}/courts/{court}/slots")
+    public ApiResponse<Void> extend(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+                                    @PathVariable UUID court, @Valid @RequestBody Schedule request) {
+        facilityService.extendCalendar(actor, id, court, request.slots());
+        return ApiResponse.success("Đã bổ sung lịch", null);
+    }
+
+    @PutMapping("/facilities/{id}/courts/{court}/slots/{slot}")
+    public ApiResponse<Void> edit(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id, @PathVariable UUID court,
+                                 @PathVariable UUID slot, @Valid @RequestBody Rate request) {
+        facilityService.editSlot(actor, id, court, slot, request.price(), request.maintenance());
+        return ApiResponse.success("Đã cập nhật ca", null);
+    }
+
+    @GetMapping("/facilities/{facility}/courts/capacity")
+    public ApiResponse<Long> capacity(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID facility,
+            @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
+        return ApiResponse.success("Số ca kinh doanh", facilityService.capacity(actor, facility, from, to));
+    }
+
+    public record Maintenance(@jakarta.validation.constraints.NotNull LocalDate from,
+            @jakarta.validation.constraints.NotNull LocalDate to,
+            @jakarta.validation.constraints.NotNull Boolean maintenance) {}
+
+    @PutMapping("/facilities/{id}/courts/{court}/maintenance")
+    public ApiResponse<Integer> maintenance(@RequestHeader("X-User-Id") UUID actor, @PathVariable UUID id,
+            @PathVariable UUID court, @Valid @RequestBody Maintenance request) {
+        return ApiResponse.success("Đã cập nhật lịch bảo trì",
+                facilityService.maintenance(actor, id, court, request.from(), request.to(), request.maintenance()));
     }
 }

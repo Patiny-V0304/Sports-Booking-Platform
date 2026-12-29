@@ -123,6 +123,9 @@ public class Booking {
     private LocalDateTime createdAt;
 
     public static final int REQUEST_MINUTES = 30;
+    public static final int CONFIRM_LEAD_MINUTES = 20;
+    @Transient private String transferStatus;
+    @Transient private String transferReviewNote;
 
     @PrePersist
     void stampRequest() {
@@ -131,7 +134,7 @@ public class Booking {
 
     public LocalDateTime getRequestDeadline() {
         if (status != BookingStatus.REQUESTED || createdAt == null) return null;
-        var start = LocalDateTime.of(playDate, startTime);
+        var start = LocalDateTime.of(playDate, startTime).minusMinutes(CONFIRM_LEAD_MINUTES);
         var deadline = createdAt.plusMinutes(REQUEST_MINUTES);
         return start.isBefore(deadline) ? start : deadline;
     }

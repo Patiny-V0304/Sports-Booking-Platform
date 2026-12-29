@@ -2,14 +2,14 @@ VIETQR + ADMIN ĐỐI SOÁT - ĐỒ ÁN CUỐI KỲ
 
 Phương án đang sử dụng
 - Tạo payload VietQR NAPAS247 ngay trong backend, vẽ bằng thư viện qrcode sẵn có ở frontend.
-- Không gọi dịch vụ tạo ảnh QR ngoài, không cần MoMo Business, SePay hay payOS.
+- Giao diện tạo ảnh QR tại chỗ từ nội dung do backend trả về.
 - Tài khoản nhận tiền, số tiền và nội dung được chụp lại vào từng yêu cầu thanh toán.
 - Cấu hình tài khoản nhận tiền hiện tại nằm trong .local/simulation/receiver.yml, được gitignore.
 - Clone khác có thể sao chép scripts/receiver.example.yml đến vị trí trên và điền thông tin nhận tiền.
 - Triển khai bình thường dùng các biến môi trường trong booking-service/bank.env.example.
 
 Quy tắc đặt sân
-- Mỗi khách được gửi một yêu cầu đang chờ cho mỗi ca. Yêu cầu miễn phí chưa giữ chỗ và hết hạn sau 30 phút hoặc khi ca bắt đầu, tùy mốc nào đến trước.
+- Đặt trước ít nhất 30 phút. Mỗi khách có tối đa một yêu cầu chờ cho mỗi ca. Yêu cầu miễn phí chưa giữ chỗ và hết hạn sau 30 phút chờ hoặc khi còn 20 phút đến giờ chơi, tùy mốc nào đến trước.
 - Khi chủ sân xác nhận, một đơn chuyển sang chờ cọc và các yêu cầu còn lại cùng ca tự đóng. Người chơi xem lý do trong Lịch đặt, mục Lịch sử & đã hủy.
 - Ca chờ cọc hiển thị LOCKED. Khi cọc được xác nhận, trạng thái chuyển sang BOOKED. Sau khi hủy, đổi lịch hoặc hết hạn cọc, hệ thống mở lại ca cũ và thử lại mỗi 15 giây nếu đồng bộ thất bại. Tác vụ dọn đơn quá hạn chạy mỗi 30 giây.
 - Với cơ sở dữ liệu dùng ddl-auto=validate, chạy init-db/migrations/20261217-booking-slots.sql trên booking_db trước khi triển khai. Cập nhật facility-service trước booking-service để hỗ trợ LOCKED.
@@ -20,13 +20,17 @@ Trình bày qua frontend http://127.0.0.1:5173
 2. Đăng nhập chủ sân, gọi khách và xác nhận. Sân được giữ độc quyền, chờ cọc 40.000đ trong 5 phút.
 3. Người chơi mở lịch đặt, hiển thị QR với số tiền 40.000đ và mã chuyển khoản riêng.
 4. Sau chuyển tiền, người chơi bấm Tôi đã chuyển khoản. Đơn chưa được ghi nhận đã trả tiền.
-5. Lần báo đầu kéo dài thời gian giữ sân thêm 15 phút để admin đối soát. Báo lại không kéo dài thêm.
-6. Admin mở Chủ sân -> Duyệt chuyển khoản VietQR, đối chiếu số tiền/nội dung trên sao kê, nhập mã giao dịch thực nhận và duyệt.
-7. Hệ thống xác nhận đặt sân; khách xuất trình QR check-in. Sau check-in khách trả phần còn lại và admin duyệt tương tự.
+5. Hạn đối soát cọc được đặt thành 15 phút tính từ lần báo đầu. Báo lại không kéo dài thêm.
+6. Admin mở Giao dịch VietQR trong trang quản trị. Xem danh sách chờ hoặc tra mã vé đầy đủ để xem cả lệnh chưa báo, đã duyệt và bị từ chối. Chỉ duyệt lệnh khách đã báo chuyển. Đối chiếu số tiền/nội dung trên sao kê, nhập mã giao dịch thực nhận và duyệt.
+   Nếu từ chối, ghi rõ lý do. Khách xem lý do tại Lịch đặt và có thể yêu cầu kiểm tra lại trong hạn cũ. Khi chờ đối soát, vé hiện Xem giao dịch và ngừng nhắc chuyển tiền.
+7. Hệ thống xác nhận đặt sân. Khách xuất trình QR từ 30 phút trước giờ chơi đến trước phút thứ 15 của ca. Sau check-in khách trả phần còn lại và admin duyệt tương tự.
 8. Sau hết giờ chơi và thu đủ tiền, chủ sân bấm Hoàn tất. Số dư chủ sân được cộng 90% tổng thực thu, admin nhận 10%.
 9. Chủ sân gửi yêu cầu rút; admin chuyển tiền thực tế rồi nhập mã giao dịch xác nhận. Phần tiền chờ rút được giữ riêng.
 
 Hủy và hoàn
+- Khi số tiền hoàn thay đổi từ lúc xem trước đến lúc bấm hủy trên web, hệ thống giữ vé và yêu cầu khách xác nhận lại.
+- Đổi lịch một lần khi cả hai ca còn ít nhất 2 giờ, cùng cụm sân, môn và giá gốc. Thành viên nhận thông báo giờ mới và có thể rời đội trước giờ chơi.
+- Hủy vé đóng phòng đang hoạt động. Khi phòng đóng hoặc thành viên đã góp rời đội, chủ phòng chuyển hoàn tiền góp và thành viên xác nhận nhận đủ. Khoản này tách riêng với cọc sân do admin hoàn.
 - Khách hủy trước ít nhất 2 tiếng hoặc chủ sân hủy: ghi nhận yêu cầu hoàn đủ cọc.
 - Khách hủy muộn/vắng mặt: cọc chia 20.000đ cho chủ sân, 20.000đ cho admin.
 - Admin xem Hoàn tiền cho khách, liên hệ khách lấy tài khoản nhận hoàn, chuyển khoản rồi nhập mã giao dịch hoàn.
@@ -37,10 +41,10 @@ Hủy và hoàn
 Chế độ đồ án
 - scripts/start-simulation.ps1 chạy toàn bộ API với DB/Redis/RabbitMQ riêng; không dùng DB chính.
 - Thanh toán vẫn đi qua bước người chơi báo và admin duyệt; không cần chuyển tiền thật khi demo.
-- Trên màn hình có nhãn Đồ án - Thanh toán mô phỏng.
+- Hộp thoại VietQR thông báo đây là môi trường đồ án và không cần chuyển tiền thật.
 - scripts/check-simulation.py tạo dữ liệu demo, dùng mã SIM... và chỉnh giờ chỉ những đơn kiểm thử để kiểm tra hoàn tất/vắng mặt ngay.
 - Trạng thái duyệt trong môi trường mô phỏng là dữ liệu thử, không chứng minh giao dịch ngân hàng thực tế.
-- Khi dùng chuyển khoản thực tế, tắt PAYMENT_SIMULATION_ENABLED và admin phải đối chiếu tiền vào/ra trước khi bấm xác nhận.
+- Khi dùng chuyển khoản thực tế, tắt PAYMENT_SIMULATION_ENABLED và app.payment.demo-environment và admin phải đối chiếu tiền vào/ra trước khi bấm xác nhận.
 
 DB cũ
 - Sao lưu, chạy 20261206-booking-payments.sql rồi 20261207-vietqr-manual.sql trên booking_db nếu dùng ddl-auto=validate.
